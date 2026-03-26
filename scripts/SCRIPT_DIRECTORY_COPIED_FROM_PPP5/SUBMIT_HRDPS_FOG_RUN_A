@@ -1,0 +1,45 @@
+#!/bin/ksh -x
+# option -x is for debugging
+
+### NOTES ########################################
+######################################################################
+
+# submit a fog run part A for each hour ... run this from hcron
+# do the "Garry Patch" after all the 48 hrs are done
+
+# to run: /home/wrb657/FOGST_FCST/rdps/scripts/SUBMIT_HRDPS_FOG_RUN_A ppp3 > /space/hall3/sitestore/eccc/oth/nlab_west/wrb657/MESS/fogstratus/mess_SUBMIT_HRDPS_FOG_RUN 2>&1
+
+#!! to see if this ran, check latest ~/listings file
+# i.e. l ~/listings/RUN_rdps_eta_calc_convec.ppp3-801823-eccc1-ppp3-20170703184710.out
+
+######################################################################
+
+. /home/wrb657/ppp3_UNIVERSAL_PARAMS
+
+# ord_soumet
+# export ORDENV_COMM_PROFILE=eccc/20160425
+
+DATA=/space/hall3/sitestore/eccc/oth/nlab_west/wrb657
+
+yy=$(awk '{print $1}' ${DATA}/hrdps/HRDPS_date_to_run)
+mm=$(awk '{print $2}' ${DATA}/hrdps/HRDPS_date_to_run)
+dd=$(awk '{print $3}' ${DATA}/hrdps/HRDPS_date_to_run)
+runh=$(awk '{print $4}' ${DATA}/hrdps/HRDPS_date_to_run)
+jobtype=$(awk '{print $5}' ${DATA}/hrdps/HRDPS_date_to_run)
+
+HRDPS_RUN=${yy}${mm}${dd}${runh}
+
+projlist="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036 037 038 039 040 041 042 043 044 045 046 047 048"
+# projlist="001 002 003 004 005 006"
+
+for proj in $projlist
+do
+case $jobtype in devel)
+  ord_soumet /home/wrb657/FOGST_FCST/hrdps/scripts/devel_Ajob${proj} -t 5000 -m 3G -cpus 2 -mach eccc-ppp3
+;;
+ current)
+  ord_soumet /home/wrb657/FOGST_FCST/hrdps/scripts/job_files/FSAjob${proj} -t 5000 -m 3G -cpus 2 -mach eccc-ppp3
+;;
+esac
+
+done

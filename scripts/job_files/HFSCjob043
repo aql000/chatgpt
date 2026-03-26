@@ -1,0 +1,43 @@
+#!/bin/bash
+# set -x
+# option -x is for debugging
+
+### NOTES ########################################
+######################################################################
+
+# make WINDOW images directly from the HRDPS diag file's FST field ... ${DATA}/hrdps/HRDPS_date_to_run is written by ~/LAUNCH_JOBS/check_for_HRDPS_1to48hr_diag_files_SUBMITJOBS_for_FST
+proj=043
+
+######################################################################
+
+. ${HOME}/HALLS
+
+yy=$(awk '{print $1}' ${hall1_user}/hrdps/FOG_date_to_run)
+mm=$(awk '{print $2}' ${hall1_user}/hrdps/FOG_date_to_run)
+dd=$(awk '{print $3}' ${hall1_user}/hrdps/FOG_date_to_run)
+runh=$(awk '{print $4}' ${hall1_user}/hrdps/FOG_date_to_run)
+jobtype=$(awk '{print $5}' ${hall1_user}/hrdps/FOG_date_to_run)
+
+RUN=${yy}${mm}${dd}${runh}
+
+messdir=${hall1_user}/MESS/hrdps/fogstratus
+mkdir -p ${messdir}
+
+# maybe do this job here later .. right now it gets done when I run the HFSBjob_'s
+# ${HOME}/FOGST_FCST/hrdps/scripts/HRDPS_make_WINDOW_fogstratus_images ${yy} ${mm} ${dd} ${runh} ${proj} National > ${messdir}/mess_fogstratusImages_${RUN}_${proj} 2>&1  
+
+${HOME}/FOGST_FCST/hrdps/scripts/HRDPS_make_CCMEP_FST_WINDOW_fogstratus_images ${yy} ${mm} ${dd} ${runh} ${proj} PRA > ${messdir}/mess_fogstratusImages_PRA_${RUN}_${proj} 2>&1  
+
+${HOME}/FOGST_FCST/hrdps/scripts/HRDPS_make_CCMEP_FST_WINDOW_fogstratus_images ${yy} ${mm} ${dd} ${runh} ${proj} SBC > ${messdir}/mess_fogstratusImages_SBC_${RUN}_${proj} 2>&1  
+
+${HOME}/FOGST_FCST/hrdps/scripts/HRDPS_make_CCMEP_FST_WINDOW_fogstratus_images ${yy} ${mm} ${dd} ${runh} ${proj} ON > ${messdir}/mess_fogstratusImages_ON_${RUN}_${proj} 2>&1  
+
+${HOME}/FOGST_FCST/hrdps/scripts/HRDPS_make_CCMEP_FST_WINDOW_fogstratus_images ${yy} ${mm} ${dd} ${runh} ${proj} SON > ${messdir}/mess_fogstratusImages_SON_${RUN}_${proj} 2>&1  
+
+${HOME}/FOGST_FCST/hrdps/scripts/HRDPS_make_CCMEP_FST_WINDOW_fogstratus_images ${yy} ${mm} ${dd} ${runh} ${proj} QC > ${messdir}/mess_fogstratusImages_QC_${RUN}_${proj} 2>&1  
+
+${HOME}/FOGST_FCST/hrdps/scripts/HRDPS_make_CCMEP_FST_WINDOW_fogstratus_images ${yy} ${mm} ${dd} ${runh} ${proj} SQC > ${messdir}/mess_fogstratusImages_SQC_${RUN}_${proj} 2>&1  
+
+${HOME}/FOGST_FCST/hrdps/scripts/HRDPS_make_CCMEP_FST_WINDOW_fogstratus_images ${yy} ${mm} ${dd} ${runh} ${proj} ATL > ${messdir}/mess_fogstratusImages_ATL_${RUN}_${proj} 2>&1  
+
+

@@ -1,0 +1,119 @@
+#!/bin/bash
+set -x
+# option -x is for debugging
+
+#######################################################################################################################
+# do Garry's morning patch and make images for HRDPS fog forecasts
+
+# !!NOTE!! you have to do this sequentially from prog hour 001 onwards because you need the previous hour's COM1 field, which is alreay a  patched fiel
+
+# !! to run: ./hrdps_eta_fogstB 2018 09 07 12 012 devel 1> mess-hrdps-run_fogstB 2>&1 & 
+
+#######################################################################################################################
+
+###################################################
+
+#!! read in parameters for processing the NATIONAL domain (make it big ... covers to north of NPOLE)
+
+. ${HOME}/UNIVERSAL_PARAMS
+
+workdir=${hall1_user}/hrdps/work/fogst
+
+programdir=${HOME}/FOGST_FCST/hrdps/programs
+
+fcstdir=${hall1_user}/hrdps/fcsts/fogst
+
+###################################################
+
+day=${1}${2}${3}
+HRDPS_run=${1}${2}${3}${4}
+proj=${5}
+
+xhr=`echo ${proj} | bc`
+xhrm1=$(($xhr-1))
+
+if (( ${xhrm1} > 9 )); then
+ HRminus1=0${xhrm1}
+elif (( ${xhrm1} < 10 )); then
+  HRminus1=00${xhrm1}
+fi
+
+    fcst_file_A=${workdir}/fog_A_${HRDPS_run}_${proj}
+    fcst_file_B=${workdir}/fog_B_${HRDPS_run}_${proj}
+  tmp_fcst_file=${workdir}/tmp_A_${HRDPS_run}_${proj} 
+final_fcst_file=${fcstdir}/${HRDPS_run}/fog_${HRDPS_run}_${proj} 
+mkdir -p ${fcstdir}/${HRDPS_run}
+
+if (( ${xhrm1}==0 )); then
+
+ # there's no patch done at prog hour=1 (it is valid at 01Z or 13Z)
+ # COM1 is in ${workdir}/fog_A_${HRDPS_run}_${proj} only for prog hr = 1
+
+# make $ final_patch_file the default
+ final_patch_file=${workdir}/fog_A_${HRDPS_run}_${proj}
+
+# prog hr=2 will look for prev_file=${workdir}/fog_B_${HRDPS_run}_${HRminus1}
+
+cp ${final_patch_file} ${final_fcst_file}
+
+# do this in hrdps_eta_calc_fogstA instead of here:
+# cp ${workdir}/fog_A_${HRDPS_run}_${proj}  ${workdir}/fog_B_${HRDPS_run}_${proj}
+
+#########################################################################
+ 
+elif (( ${xhrm1}>0 )); then
+
+   # previous hour's forecast files:
+       
+     prev_fcst_file=${workdir}/fog_B_${HRDPS_run}_${HRminus1}
+ out_file=${workdir}/tmp_B_${HRDPS_run}_${proj}
+ rm -f ${out_file}
+
+#################################################
+#################################################
+# in a real-time parallel run, the fcst files may not be there yet or may be there but are still being written ... 
+# wait til they are done
+# you may need to put defensive code in HERE, but skip for now
+
+
+ echo "$fcst_file was found and has completed writing ... commence execution"
+##################################################
+# prog hour is > 1 to get here
+${programdir}/hrdps_eta_fogstratusB ${fcst_file_A} ${tmp_fcst_file} ${prev_fcst_file} ${out_file} ${xhr}
+
+# do this in hrdps_eta_calc_fogstA instead of here:
+# rm -f ${workdir}/fog_B_${HRDPS_run}_${proj}
+# cp ${workdir}/fog_A_${HRDPS_run}_${proj} ${workdir}/fog_B_${HRDPS_run}_${proj}
+
+# append COM1 in $out_file to ${program_dir}/fogstratus_10km_B and call the result final_fcst_file
+${EDITFST} -s ${out_file}  -d ${workdir}/fog_B_${HRDPS_run}_${proj} -i 0 <<FINEDIT
+ desire(-1,'COM1',-1,-1,-1,-1,-1)
+FINEDIT
+
+# move $final_out_file to final fcst file
+final_patch_file=${workdir}/fog_B_${HRDPS_run}_${proj}
+cp ${final_patch_file} ${final_fcst_file}
+
+# if (( $xhrm1 > 0 )); then
+fi
+
+rm -f  ${final_fcst_file}.zfst
+${FSTCOMPRESS} -fstin ${final_fcst_file} -fstout ${final_fcst_file}.zfst
+
+rm ${final_fcst_file}
+
+##### IF YOU DO RF FORECASTS:
+# save ${final_fcst_file} in RandomForest working directory for extracting predictors
+# RandomForest working directory is 
+
+# RF_workdir=${hall1_user}/hrdps/ranfor/fogst/work
+# mkdir -p ${RF_workdir}
+
+# mv -f ${final_fcst_file} ${RF_workdir}
+
+##############################################################################################################
+# now, make images
+
+
+
+

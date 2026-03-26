@@ -1,0 +1,34 @@
+# hrdps_fogst_params
+# ${DATA} and ${SCRATCH} are the same path for now
+# ${DATA}=/space/hall5/sitestore/eccc/oth/nlab_west/wrb657
+# ${SCRATCH}=/space/hall5/sitestore/eccc/oth/nlab_west/wrb657
+
+. /home/wrb657/ppp5_UNIVERSAL_PARAMS
+
+ scriptdir=${HOME}/FOGST_FCST/hrdps/scripts
+programdir=${HOME}/FOGST_FCST/hrdps/programs
+workdir=${SCRATCH}/hrdps/work/fogst
+ fcstdir=${DATA}/hrdps/fcsts/fogst
+develdir=${DATA}/hrdps/devel
+imagepath=${DATA}/hrdps/images/fogst
+miss_image_dir=${DATA}/hrdps/images/missing_images/fogst
+mkdir -p ${fcstdir}
+
+# development data directories for holding prog and anal files 
+mkdir -p ${develdir}/eta
+mkdir -p ${develdir}/anal
+
+# "zcrop" to the NAM window (!!THIS WAS FOR RDPS CHANGE TO HRDPS ... original settings not needed now)
+#mini=340
+#maxi=1080
+#minj=300
+#maxj=945
+# these are the bounds for the WHOLE hrdps model-output grid .. use with zcrop in calc_RB_eta
+mini=1
+maxi=2540
+minj=1
+maxj=1290
+
+resolution=2.5
+
+# WINDOWS

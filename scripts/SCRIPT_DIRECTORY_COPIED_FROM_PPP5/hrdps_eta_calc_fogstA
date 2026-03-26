@@ -1,0 +1,1181 @@
+#!/bin/bash
+set -x
+#   option -x is for debugging
+### for bash: /bin/bash -x
+
+# AUTHOR: William R. Burrows, December 2021
+
+# do "stand-alone run i.e. don't look for the previous hour's forecast .. do Garry's patch after this  stand alone run completes
+
+# !! to run: ./hrdps_eta_calc_fogstA 2021 12 10 12 012 devel 1> mess-rdps-run_calc_fogstA 2>&1 & 
+#            ./hrdps_eta_calc_fogstA 2021 12 10 12 012 current 1> mess-rdps-run_calc_fogstA 2>&1 &
+
+# ref: l /apps/user/burrowsb/MIGRATION_to_SCIENCE_NETWORK/CAPS/fogstratus/scripts/caps_eta_calc_fogstA
+
+### NOTES ########################################
+
+# eta levels are:
+#                        eta      sigma
+# n=  1, vertical level= 12000 -> 1.0000
+# n=  2, vertical level= 11950 ->  .9950
+# n=  3, vertical level= 11850 ->  .9850
+# n=  4, vertical level= 11733 ->  .9733
+# n=  5, vertical level= 11606 ->  .9606
+# n=  6, vertical level= 11467 ->  .9467 
+# n=  7, vertical level= 11316 ->  .9316
+# n=  8, vertical level= 11151 ->  .9151
+# n=  9, vertical level= 10973 ->  .8973
+# n= 10, vertical level= 10780 ->  .8780
+# n= 11, vertical level= 10571 ->  .8571
+# n= 12, vertical level= 10346 ->  .8346
+# n= 13, vertical level= 10104 ->  .8104
+# n= 14, vertical level= 9845  ->  .7845
+# n= 15, vertical level= 9567  ->  .7567
+# n= 16, vertical level= 9272  ->  .7272
+
+# GL and MG are in the ${CMCGRIDF}/prog/regeta.usr/yyyymmddhh_000 file
+# LG and TM are in a ${CMCGRIDF}/anal/regeta1.usr/yyyymmddhh_000  file, available each 6 hrs
+# TM is also in the ${CMCGRIDF}/prog/regeta.usr/yyyymmddhh_000 file
+# NE ?? not sure where it is
+
+# RN is accumulated rain, so need previous 6-hour's file to get 6-hr total
+# TX is the crossover temperature ... the minimum dewpoint 18Z-24Z the previous day  
+# "etaprog" is the HRDPS prog file you will process
+
+###################################################
+
+################################################### calculate previous day's date
+#  for prog valid 00-18 current day, prev run = prev days' 12Z run 6-12 hr progs
+# define sunrise at a gridpoint as CX(i) >1 degree when CX(i) is increasing from previous hour
+# define sunset  at a gridpoint as CX(i) <1 degree when CX(i) is decreasing from previous hour
+# define an hourlist for "previous day"
+
+#        RUN 00    prev day files (to get afternoon max td and CX angle):
+# prog:  006-017   prev day, 12z run, 001-016h  progs (to check for max sun angle yesterday, sunrise today)
+#        018-028   today, 00Z run, 013-"prog time" progs (to check for sunrise & max sun angle today)
+#        029-036   today, 00z run, 013-024h progs (check for max sun angle today, sunrise next day)   
+#        037-042   today, 00Z run, 036-042h progs (to check for max sun angle today, sunrise next day)   
+#        043-048   today, 00z run, 042-048h progs (to check for sunrise & max sun angle next day)
+
+#        RUN 12    prev day
+#        006-024   today,   12Z run, 006-012h  (to check for sunset today, sunrise next day)
+#        025-036   today,   12Z run, 006-012h  (check for sunrise & sunset next day)
+#        030-048   today,   12Z run, 030-036h  (check for sunset next day)
+#           
+###################################################
+
+#!! read in parameters for processing the NATIONAL domain 
+
+. ${HOME}/ppp5_UNIVERSAL_PARAMS
+
+programdir=/home/wrb657/FOGST_FCST/hrdps/programs
+scriptdir=/home/wrb657/FOGST_FCST/hrdps/scripts
+workdir=${SCRATCH}/hrdps/work/fogst
+
+###################################################
+
+
+# these variables apply to the "current" HRDPS run 
+ day=$1$2$3
+ HRDPS_run=$1$2$3$4
+ proj=${5}
+
+# get previous day (current day-1); (needed for 00Z run "previous afternoon progs")
+
+prv_yr=`${RDATE} -nV $day -24 |cut -c1-4`
+prv_mon=`${RDATE} -nV $day -24 |cut -c5-6`
+prv_day=`${RDATE} -nV $day -24 |cut -c7-8`
+prev_date=`${RDATE} -nV $day -24 |cut -c1-8`
+
+################ MORE NOTES ... on "aftnoonhr" and "backhr" progs these are needed for UPS fog ###########################################################
+# assign previous hour times and backhr times ( for 00Z runs you need progs from yesterday's 12Z run for "prev day" hour list up to prog hr 016
+# lists here are prog hours e.g. aftnoonhr="001" means a 1-hr prog issued 12Z (valid 13Z); 
+# aftnoonhr = "" means don't need an afternoon hour (e.g. when you get to 18Z fcst you don't need yesterday's prog - work off the current run's "backhr" progs
+#    backhr = "" means don't need a back hour
+
+# !!! NOTE: I include the current hour in some backhr and aftnoonhr lists so in the FORTRAN PROGRAM I search for max and min solar angle right up to the current time
+#           without having to construct a "search array" from both prog sources (current time plus either backhr or aftnoonhr)
+
+#!! assume solar max angle > 30 deg never occurs before 16Z or after 03Z (OK in Alaska??)
+# assume mixing time never goes beyond 03Z (i.e. time in evening when sun sinks below 15 deg
+
+# start at 6-hr fcst, stop at 36-hr forecast (12Z HRDPS run valid times: 18Z today - 06Z today + 2 days
+#                                             00Z  "   "    "    "   : 06Z today - 18Z today + 1 day
+# for 12Z HRDPS run forecast, start search for morning at 13Z, else you have to use previous 00Z run's 009,010,011, 012 hr progs
+
+
+# "backhr" means HRDPS prog hours valid in previous hours up to current hour - 1 (needed for UPS)
+# "aftnoonhr" means HRDPS prog hours valid in the MOST RECENT afternoon (needed for UPS)
+
+# NIGHT goes from time sun sinks below 15 deg to time it rises above 15 deg
+
+# these are used to check:
+#  (1) backhr:  is UPS method is or is not valid ( current solar angle >= 15 deg )
+#  (2) aftnhr:  IF UPS method IS valid, find min TD in "most recent" afternoon (time when max solar angle is >=30 deg(afternoon) to 15 deg (night begins)  
+# IF max solar angle is < 30 deg UPS DOES NOT APPLY (too little sun for mixing e.g. northern grid points)
+
+###################################################################################################################################################
+
+  back_date=$day
+   back_run=$HRDPS_run
+
+# change following values below in 00Z run where needed
+  aftn_date=$day
+   aftn_run=$HRDPS_run
+
+if (( $4 == 00 )); then
+
+# night at all grid points
+# aftnoonhr: use prev day's 12Z HRDPS run fcsts valid previous afternoon (find min TD in hrs solar angle >=30 deg to > 15 deg
+#            !! for 00 HRDPS run for prog hours <= 17 hr, you need the PREVIOUS DAY'S 12Z run, after 17hr the current run's progs are needed
+#            !! for 12Z HRDPS run, only the current run's progs are needed
+#    backhr: not needed (since fcsts are valid in todays's night at all grid points )
+
+#   NOTE: you don't save a 000 hr HRDPS prog in Edmonton, although it is available at CMC
+
+case ${proj} in 001)
+    backhr="" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+           002)
+    backhr="" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+           003)
+    backhr="" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+           004)
+    backhr="" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+           005)
+    backhr="" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+           006)
+    backhr="" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+007)
+ backhr="" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+008)
+ backhr="" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+
+# night at some grid points
+# aftnoonhr: use prev day's 12Z HRDPS run fcsts (to find min TD in hrs max solar angle >=30 deg (afternoon) to > 15 deg (night begins)
+#    backhr: use current day's 00Z HRDPS run fcsts (to find when solar angle goes >= 15 deg)  
+
+009)
+ backhr="009" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+010)
+ backhr="009 010" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+011)
+ backhr="009 010 011" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+012)
+ backhr="009 010 011 012"
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+013)
+ backhr="009 010 011 012 013" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+014)
+ backhr="009 010 011 012 013 014" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+015)
+ backhr="009 010 011 012 013 014 015" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+016)
+ backhr="009 010 011 012 013 014 015 016" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+017)
+ backhr="009 010 011 012 013 014 015 016 017" 
+ aftn_date=$prev_date
+ aftn_run=${prev_date}12
+ aftnoonhr="003 004 005 006 007 008 009 010 011 012 013 014 015";;
+
+# afternoon at all grid points
+# aftnoonhr: not needed (since fcsts are valid in today's afternoon at all grid points ...
+#            assumes solar angle has reached >= 30 deg (don't need if angle <30 deg) 
+#    backhr: use current day's 00Z HRDPS run fcsts
+
+018)
+ backhr="013 014 015 016 017 018" 
+ aftnoonhr="";;
+019)
+ backhr="013 014 015 016 017 018 019" 
+ aftnoonhr="";;
+020)
+ backhr="013 014 015 016 017 018 019 020" 
+ aftnoonhr="";;
+021)
+ backhr="013 014 015 016 017 018 019 020 021" 
+ aftnoonhr="";;
+022)
+ backhr="013 014 015 016 017 018 019 020 021 022" 
+ aftnoonhr="";;
+023)
+ backhr="013 014 015 016 017 018 019 020 021 022 023" 
+ aftnoonhr="";;
+024)
+ backhr="013 014 015 016 017 018 019 020 021 022 023 024" 
+ aftnoonhr="";;
+025)
+ backhr="013 014 015 016 017 018 019 020 021 022 023 024 025" 
+ aftnoonhr="";;
+026)
+ backhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026" 
+ aftnoonhr="";;
+027)
+ backhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027" 
+ aftnoonhr="";;
+
+# night at all grid points
+# aftnoonhr: use current day's 00Z HRDPS run fcsts  
+#    backhr: not needed (since fcsts are valid in (today + 1 day)'s night at all grid points) 
+ 
+028)
+ backhr=""
+ aftnoonhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027";;
+029)
+ backhr=""
+ aftnoonhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027";; 
+030)
+ backhr=""
+ aftnoonhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027";;
+031)
+ backhr=""
+ aftnoonhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027";;
+032)
+    backhr=""
+ aftnoonhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027";;
+
+# night at some grid points 
+# aftnoonhr: use current day's 00Z HRDPS run fcsts (are valid in current day's afternoon)  
+#    backhr: use current day's 00Z HRDPS run fcsts (are valid in today + 1 day's night)
+
+033)
+ backhr="033"
+ aftnoonhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027";;
+
+034)
+ backhr="033 034"
+ aftnoonhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027";;
+035)
+ backhr="033 034 035"
+ aftnoonhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027";;
+036)
+ backhr="033 034 035 036"
+ aftnoonhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027";;
+037)
+ backhr="033 034 035 036 037"
+ aftnoonhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027";;
+038)
+ backhr="033 034 035 036 037 038"
+ aftnoonhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027";;
+039)
+ backhr="033 034 035 036 037 038 039"
+ aftnoonhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027";;
+040)
+ backhr="033 034 035 036 037 038 039 040"
+ aftnoonhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027";;
+041)
+ backhr="033 034 035 036 037 038 039 040 041"
+ aftnoonhr="013 014 015 016 017 018 019 020 021 022 023 024 025 026 027";;
+042)
+ backhr="037 038 039 040 041 042"
+ aftnoonhr="";;
+043)
+ backhr="037 038 039 040 041 042 043"
+ aftnoonhr="";;
+044)
+ backhr="037 038 039 040 041 042 043 044"
+ aftnoonhr="";;
+045)
+ backhr="037 038 039 040 041 042 043 044 045"
+ aftnoonhr="";;
+046)
+ backhr="037 038 039 040 041 042 043 044 045 046"
+ aftnoonhr="";;
+047)
+ backhr="037 038 039 040 041 042 043 044 045 046 047"
+ aftnoonhr="";;
+048)
+ backhr="037 038 039 040 041 042 043 044 045 046 047 048"
+ aftnoonhr="";;
+
+049)
+ backhr="037 038 039 040 041 042 043 044 045 046 047 048 049"
+ aftnoonhr="";;
+050)
+ backhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050"
+ aftnoonhr="";;
+051)
+ backhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051"
+ aftnoonhr="";;
+
+# night at all grid points
+# aftnoonhr: use current day's 00Z HRDPS run fcsts
+#    backhr: not needed (since fcsts are valid in (today + 1 day)'s night at all grid points)
+052)
+ backhr=""
+ aftnoonhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051";;
+053)
+ backhr=""
+ aftnoonhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051";;
+054)
+ backhr=""
+ aftnoonhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051";;
+055)
+ backhr=""
+ aftnoonhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051";;
+056)
+ backhr=""
+ aftnoonhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051";;
+
+# night at some grid points 
+# aftnoonhr: use current day's 00Z HRDPS run fcsts (are valid in current day's afternoon)  
+#    backhr: use current day's 00Z HRDPS run fcsts (are valid in today + 1 day's night)
+
+057)
+ backhr="057"
+ aftnoonhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051";;
+058)
+ backhr="057 058"
+ aftnoonhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051";;
+059)
+ backhr="057 058 059"
+ aftnoonhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051";;
+060)
+ backhr="057 058 059 060"
+ aftnoonhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051";;
+061)
+ backhr="057 058 059 060 061"
+ aftnoonhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051";;
+062)
+ backhr="057 058 059 060 061 062"
+ aftnoonhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051";;
+063)
+ backhr="057 058 059 060 061 062 063"
+ aftnoonhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051";;
+064)
+ backhr="057 058 059 060 061 062 063 064"
+ aftnoonhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051";;
+065)
+ backhr="057 058 059 060 061 062 063 064 065"
+ aftnoonhr="037 038 039 040 041 042 043 044 045 046 047 048 049 050 051";;
+066)
+ backhr="061 062 063 064 065 066"
+ aftnoonhr="";;
+067)
+ backhr="061 062 063 064 065 066 067"
+ aftnoonhr="";;
+068)
+ backhr="061 062 063 064 065 066 067 068"
+ aftnoonhr="";;
+069)
+ backhr="061 062 063 064 065 066 067 068 069"
+ aftnoonhr="";;
+070)
+ backhr="061 062 063 064 065 066 067 068 069 070"
+ aftnoonhr="";;
+071)
+ backhr="061 062 063 064 065 066 067 068 069 070 071"
+ aftnoonhr="";;
+072)
+ backhr="061 062 063 064 065 066 067 068 069 070 071 072"
+ aftnoonhr="";;
+073)
+ backhr="061 062 063 064 065 066 067 068 069 070 071 072 073"
+ aftnoonhr="";;
+074)
+ backhr="061 062 063 064 065 066 067 068 069 070 071 072 073 074"
+ aftnoonhr="";;
+075)
+ backhr="061 062 063 064 065 066 067 068 069 070 071 072 073 074 075"
+ aftnoonhr="";;
+
+# night at all grid points
+# aftnoonhr: use current day's 00Z HRDPS run fcsts
+#    backhr: not needed (since fcsts are valid in (today + 1 day)'s night at all grid points)
+076)
+ backhr=""
+ aftnoonhr="061 062 063 064 065 066 067 068 069 070 071 072 073 074 075";;
+077)
+ backhr=""
+ aftnoonhr="061 062 063 064 065 066 067 068 069 070 071 072 073 074 075";;
+078)
+ backhr=""
+ aftnoonhr="061 062 063 064 065 066 067 068 069 070 071 072 073 074 075";;
+079)
+ backhr=""
+ aftnoonhr="061 062 063 064 065 066 067 068 069 070 071 072 073 074 075";;
+080)
+ backhr=""
+ aftnoonhr="061 062 063 064 065 066 067 068 069 070 071 072 073 074 075";;
+
+# night at some grid points 
+# aftnoonhr: use current day's 00Z HRDPS run fcsts (are valid in current day's afternoon)  
+#    backhr: use current day's 00Z HRDPS run fcsts (are valid in today + 1 day's night)
+
+081)
+ backhr="081"
+ aftnoonhr="061 062 063 064 065 066 067 068 069 070 071 072 073 074 075";;
+082)
+ backhr="081 082"
+ aftnoonhr="061 062 063 064 065 066 067 068 069 070 071 072 073 074 075";;
+083)
+ backhr="081 082 083"
+ aftnoonhr="061 062 063 064 065 066 067 068 069 070 071 072 073 074 075";;
+084)
+ backhr="081 082 083 084"
+ aftnoonhr="061 062 063 064 065 066 067 068 069 070 071 072 073 074 075";;
+
+esac
+
+# if (( $4 == 00)); then
+fi
+
+if (( $4 == 12 )); then
+
+#! NOTE: fcst valid time starts at 18Z
+#!! assume you don't have to search before 13Z, or you'll have to get 09-12hr progs from previous 00Z run, 
+#   which makes for a coding hastle in searches in FORTRAN program, and doesn't really matter much
+
+# afternoon at some grid points
+# aftnoonhr: not needed (since fcsts are valid in today's afternoon at all grid points)
+#    backhr: use current day's 12Z HRDPS run fcsts  
+
+case ${proj} in 001)
+ backhr="001" 
+ aftnoonhr="";;
+002)
+ backhr="001 002" 
+ aftnoonhr="";;
+003)
+ backhr="001 002 003" 
+ aftnoonhr="";;
+004)
+ backhr="001 002 003 004" 
+ aftnoonhr="";;
+005)
+ backhr="001 002 003 004 005" 
+ aftnoonhr="";;
+006)
+ backhr="001 002 003 004 005 006" 
+ aftnoonhr="";;
+007)
+ backhr="001 002 003 004 005 006 007" 
+ aftnoonhr="";;
+008)
+ backhr="001 002 003 004 005 006 007 008" 
+ aftnoonhr="";;
+009)
+ backhr="001 002 003 004 005 006 007 008 009" 
+ aftnoonhr="";;
+010)
+ backhr="001 002 003 004 005 006 007 008 009 010" 
+ aftnoonhr="";;
+011)
+ backhr="001 002 003 004 005 006 007 008 009 010 011" 
+ aftnoonhr="";;
+012)
+ backhr="001 002 003 004 005 006 007 008 009 010 011 012" 
+ aftnoonhr="";;
+013)
+ backhr="001 002 003 004 005 006 007 008 009 010 011 012 013" 
+ aftnoonhr="";;
+014)
+ backhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014" 
+ aftnoonhr="";;
+015)
+ backhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015" 
+ aftnoonhr="";;
+
+# night at all grid points
+# aftnoonhr: use current 12Z HRDPS run fcsts valid previous afternoon
+#    backhr: not needed (since fcsts are valid at night)
+
+016)
+ backhr=""
+ aftnoonhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015";; 
+017)
+ backhr=""
+ aftnoonhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015";; 
+018)
+ backhr=""
+ aftnoonhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015";; 
+019)
+ backhr=""
+ aftnoonhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015";; 
+020)
+ backhr=""
+ aftnoonhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015";; 
+
+# night at some grid points
+# aftnoonhr: use current day's 12Z HRDPS run fcsts valid previous afternoon  
+#    backhr: use current day's 12Z HRDPS run fcsts valid up to t-1hr 
+
+021)
+ backhr="021"
+ aftnoonhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015";; 
+022)
+ backhr="021 022"
+ aftnoonhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015";;
+023)
+ backhr="021 022 023"
+ aftnoonhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015";;
+024)
+ backhr="021 022 023 024"
+ aftnoonhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015";;
+025)
+ backhr="021 022 023 024 025"
+ aftnoonhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015";;
+026)
+ backhr="021 022 023 024 025 026"
+ aftnoonhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015";;
+027)
+ backhr="021 022 023 024 025 027 027"
+ aftnoonhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015";;
+028)
+ backhr="021 022 023 024 025 026 027 028"
+ aftnoonhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015";;
+029)
+ backhr="021 022 023 024 025 026 027 028 029"
+ aftnoonhr="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015";;
+
+# afternoon at some grid points
+# find min TD in hours when max solar angle >= 30 deg to <=15 deg
+# IF max solar angle is < 15 deg UPS DOES NOT APPLY (too little sun for mixing)
+
+030)
+ backhr="021 022 023 024 025 026 027 028 029 030"
+ aftnoonhr="";;
+031)
+ backhr="021 022 023 024 025 026 027 028 029 030 031"
+ aftnoonhr="";;
+032)
+ backhr="021 022 023 024 025 026 027 028 029 030 031 032"
+ aftnoonhr="";;
+033)
+ backhr="021 022 023 024 025 026 027 028 029 030 031 032 033"
+ aftnoonhr="";;
+034)
+ backhr="021 022 023 024 025 026 027 028 029 030 031 032 033 034"
+ aftnoonhr="";;
+035)
+ backhr="021 022 023 024 025 026 027 028 029 030 031 032 033 034 035"
+ aftnoonhr="";;
+036)
+ backhr="021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036"
+ aftnoonhr="";;
+037)
+ backhr="021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036 037"
+ aftnoonhr="";;
+038)
+ backhr="021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036 037 038"
+ aftnoonhr="";;
+039)
+ backhr="021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036 037 038 039"
+ aftnoonhr="";;
+040)
+ backhr=""
+ aftnoonhr="025 026 027 029 028 030 031 032 033 034 035 036 037 038 039";;
+041)
+ backhr=""
+ aftnoonhr="025 026 027 029 028 030 031 032 033 034 035 036 037 038 039";;
+042)
+ backhr=""
+ aftnoonhr="025 026 027 029 028 030 031 032 033 034 035 036 037 038 039";;
+043)
+ backhr=""
+ aftnoonhr="025 026 027 029 028 030 031 032 033 034 035 036 037 038 039";;
+044)
+ backhr=""
+ aftnoonhr="025 026 027 029 028 030 031 032 033 034 035 036 037 038 039";;
+045)
+backhr="045"
+ aftnoonhr="025 026 027 029 028 030 031 032 033 034 035 036 037 038 039";;
+046)
+ backhr="045 046"
+ aftnoonhr="025 026 027 029 028 030 031 032 033 034 035 036 037 038 039";;
+047)
+ backhr="045 046 047"
+ aftnoonhr="025 026 027 029 028 030 031 032 033 034 035 036 037 038 039";;
+048)
+ backhr="045 046 047 048"
+ aftnoonhr="025 026 027 029 028 030 031 032 033 034 035 036 037 038 039";;
+049)
+ backhr="045 046 047 048 049"
+ aftnoonhr="025 026 027 029 028 030 031 032 033 034 035 036 037 038 039";;
+050)
+ backhr="045 046 047 048 049 050"
+ aftnoonhr="025 026 027 029 028 030 031 032 033 034 035 036 037 038 039";;
+051)
+ backhr="045 046 047 048 049 050 051"
+ aftnoonhr="025 026 027 029 028 030 031 032 033 034 035 036 037 038 039";;
+052)
+ backhr="045 046 047 048 049 050 051 052"
+ aftnoonhr="025 026 027 029 028 030 031 032 033 034 035 036 037 038 039";;
+053)
+ backhr="045 046 047 048 049 050 051 052 053"
+ aftnoonhr="025 026 027 029 028 030 031 032 033 034 035 036 037 038 039";;
+
+# afternoon at some grid points
+# find min TD in hours when max solar angle >= 30 deg to <=15 deg
+# IF max solar angle is < 15 deg UPS DOES NOT APPLY (too little sun for mixing)
+
+054)
+ backhr="045 046 047 048 049 050 051 052 053 054"
+ aftnoonhr="";;
+055)
+ backhr="045 046 047 048 049 050 051 052 053 054 055"
+ aftnoonhr="";;
+056)
+ backhr="045 046 047 048 049 050 051 052 053 054 055 056"
+ aftnoonhr="";;
+057)
+ backhr="045 046 047 048 049 050 051 052 053 054 055 056 057"
+ aftnoonhr="";;
+058)
+ backhr="045 046 047 048 049 050 051 052 053 054 055 056 057 058"
+ aftnoonhr="";;
+059)
+ backhr="045 046 047 048 049 050 051 052 053 054 055 056 057 058 059"
+ aftnoonhr="";;
+060)
+ backhr="045 046 047 048 049 050 051 052 053 054 055 056 057 058 059 060"
+ aftnoonhr="";;
+061)
+ backhr="045 046 047 048 049 050 051 052 053 054 055 056 057 058 059 060 061"
+ aftnoonhr="";;
+062)
+ backhr="045 046 047 048 049 050 051 052 053 054 055 056 057 058 059 060 061 062"
+ aftnoonhr="";;
+063)
+ backhr="045 046 047 048 049 050 051 052 053 054 055 056 057 058 059 060 061 062 063"
+ aftnoonhr="";;
+064)
+ backhr=""
+ aftnoonhr="049 050 051 052 053 054 055 056 057 058 059 060 061 062 063";;
+065)
+ backhr=""
+ aftnoonhr="049 050 051 052 053 054 055 056 057 058 059 060 061 062 063";;
+066)
+ backhr=""
+ aftnoonhr="049 050 051 052 053 054 055 056 057 058 059 060 061 062 063";;
+067)
+ backhr=""
+ aftnoonhr="049 050 051 052 053 054 055 056 057 058 059 060 061 062 063";;
+068)
+ backhr=""
+ aftnoonhr="049 050 051 052 053 054 055 056 057 058 059 060 061 062 063";;
+069)
+ backhr="069"
+ aftnoonhr="049 050 051 052 053 054 055 056 057 058 059 060 061 062 063";;
+070)
+ backhr="069 070"
+ aftnoonhr="049 050 051 052 053 054 055 056 057 058 059 060 061 062 063";;
+071)
+ backhr="069 070 071"
+ aftnoonhr="049 050 051 052 053 054 055 056 057 058 059 060 061 062 063";;
+072)
+ backhr="069 070 071 072"
+ aftnoonhr="049 050 051 052 053 054 055 056 057 058 059 060 061 062 063";;
+073)
+backhr="069 070 071 072 073"
+aftnoonhr="049 050 051 052 053 054 055 056 057 058 059 060 061 062 063";;
+074)
+backhr="069 070 071 072 073 074"
+aftnoonhr="049 050 051 052 053 054 055 056 057 058 059 060 061 062 063";;
+075)
+backhr="069 070 071 072 073 074 075"
+aftnoonhr="049 050 051 052 053 054 055 056 057 058 059 060 061 062 063";;
+076)
+backhr="069 070 071 072 073 074 075 076"
+aftnoonhr="049 050 051 052 053 054 055 056 057 058 059 060 061 062 063";;
+077)
+backhr="069 070 071 072 073 074 075 076 077"
+aftnoonhr="049 050 051 052 053 054 055 056 057 058 059 060 061 062 063";;
+078)
+backhr="069 070 071 072 073 074 075 076 077 078"
+aftnoonhr="";;
+079)
+backhr="069 070 071 072 073 074 075 076 077 078 079"
+aftnoonhr="";;
+080)
+backhr="069 070 071 072 073 074 075 076 077 078 079 080"
+aftnoonhr="";;
+081)
+backhr="069 070 071 072 073 074 075 076 077 078 079 080 081"
+aftnoonhr="";;
+082)
+backhr="069 070 071 072 073 074 075 076 077 078 079 080 081 082"
+aftnoonhr="";;
+083)
+backhr="069 070 071 072 073 074 075 076 077 078 079 080 081 082 083"
+aftnoonhr="";;
+084)
+backhr="069 070 071 072 073 074 075 076 077 078 079 080 081 082 083 084"
+aftnoonhr="";;
+esac
+
+# fi for: if (( $4 == 12 )); then
+fi
+
+# GET HRDPS PROG and ANAL FILES NEEDED FOR CURRENT RUN'S PROJECTION TIME
+###################################################
+# get prog hour at t-6 (i.e. need RN at the previous 6 hours to find if precip occurred)
+##!! NOTE: for hours 001-005 you'll just take the accumulated rain from 001 to that hour in the later part of this script,
+# so don't worry if $HRm6 is <= 0 or some funny variable like "0-5"
+
+# get prog hour at t-1 (i.e. need PN at the previous hours to find pressure tendency)
+
+# get prog hour at t+1 (need CX at prog hr t+1 to do Garry's patch for extending fog in the morning after sunrise)
+
+xhr=`echo ${proj} | bc`
+xhrm6=$(($xhr-6))
+xhrm1=$(($xhr-1))
+xhrp1=$(($xhr+1))
+
+if (( ${xhrm6} > 9 )); then
+ HRminus6=0${xhrm6}
+elif (( ${xhrm6} < 10 )); then
+  HRminus6=00${xhrm6}
+fi
+
+if (( ${xhrm1} > 9 )); then
+ HRminus1=0${xhrm1}
+elif (( ${xhrm1} < 10 )); then
+  HRminus1=00${xhrm1}
+fi
+
+if (( ${xhrp1} >9 )); then
+ HRplus1=0${xhrp1}
+elif (( ${xhrp1} < 10 )); then
+  HRplus1=00${xhrp1}
+fi
+
+# develdir ... development store files for cases here ($DATA and $SCRATCH are the same directory for now)
+case $6 in devel)
+  etaprog=${develdir}/eta/${HRDPS_run}_$proj
+  etaprog_hrm1=${develdir}/eta/${HRDPS_run}_$HRminus1
+  etaprog_hrp1=${develdir}/eta/${HRDPS_run}_$HRplus1
+  etaprog_hrm6=${develdir}/eta/${HRDPS_run}_$HRminus6  
+  icefile=${develdir}/eta/${HRDPS_run}_000
+  analfile=${develdir}/anal/${HRDPS_run}_000
+  landmaskfile=${icefile}
+;;
+ current)
+  etaprog=${HRDPeta}/${HRDPS_run}_$proj
+  etaprog_000=${HRDPeta}/${HRDPS_run}_000    
+  etaprog_hrm1=${HRDPeta}/${HRDPS_run}_$HRminus1
+  etaprog_hrp1=${HRDPeta}/${HRDPS_run}_$HRplus1
+  etaprog_hrm6=${HRDPeta}/${HRDPS_run}_$HRminus6
+  modelprog=${HRDPmodel}/${HRDPS_run}_$proj
+  modelprog_hrm1=${HRDPmodel}/${HRDPS_run}_$HRminus1
+  modelprog_hrm6=${HRDPmodel}/${HRDPS_run}_$HRminus6
+  modelprog_hrp1=${HRDPmodel}/${HRDPS_run}_$HRplus1
+
+  # note there's no HRDP analysis directory .. fields needed are included in 000 hr prog
+  icefile=${etaprog_000}
+  analfile=${etaprog_000}
+  landmaskfile=${icefile}
+;;
+esac
+
+############################################################
+
+# temporary output files ... are in "work directory"
+fog_namelist_file=${workdir}/fog_nml_${HRDPS_run}_${proj}
+prog_file=${workdir}/prog_file_${HRDPS_run}_${proj}
+aftn_prog=${workdir}/aftn_prog_${aftn_run}_${proj}
+back_prog=${workdir}/back_prog_${HRDPS_run}_${proj}
+
+rm -f $fog_namelist_file $prog_file ${aftn_prog} ${back_prog} 
+
+PXfile=${workdir}/PX_${HRDPS_run}_${proj}
+tictac_tmp_file=${workdir}/tictac_${HRDPS_run}_${proj}
+
+PXm6file=${workdir}/PXm6_${HRDPS_run}_${proj}
+
+rm -f $PXfile $tictac_tmp_file  $PXm6file
+
+$EDITFST -s $etaprog  -d $tictac_tmp_file  <<FINEDIT
+ desire(-1,'>>',-1,-1,-1,-1,-1)
+ desire(-1,'^^',-1,-1,-1,-1,-1)
+FINEDIT
+
+# collect a bunch of fields into 1 file so you don't have to open a zillion files in the FORTRAN program 
+PROGTMP_file=${workdir}/PROGTMP_${HRDPS_run}_${proj}
+rm -f ${PROGTMP_file}
+
+############################################################
+# get the PX field (pressure at eta levels)
+ 
+${COMPUTEPRES} -s $etaprog -d $PXfile -var gz
+
+$EDITFST -s $tictac_tmp_file -d $PXfile -i 0
+
+${EDITFST} -s ${PXfile} -d ${PROGTMP_file} -i 0
+
+############################################################
+# get UV, WD 
+
+${PGSM} -iment ${etaprog} -ozsrt ${PROGTMP_file}  <<EOFPGSM
+  SORTIE(STD,800,r)
+  grille(tape1,-1,-1,-1)
+  setintx(voisin)
+  compress=oui
+  heure($xhr)
+  outlalo(0,0,0)
+  CHAMP(UV,12000,11950,11850,11733,11606,11467,11316,
+           11151,10973,10780,10571,10346,10104,9845,9567,
+           9272)
+  CHAMP(WDUV,12000,11950,11850,11733,11606,11467,11316,
+           11151,10973,10780,10571,10346,10104,9845,9567,
+           9272)
+EOFPGSM
+
+#${EDITFST} -s ${latlon_tmp_file} -d ${PROGTMP_file} -i 0
+
+############################################################
+
+
+############################################################
+# for hrm6, get the TT, ES, and PX fields 
+
+if (( $xhrm6 > 0 )); then
+
+${COMPUTEPRES} -s $etaprog_hrm6 -d $PXm6file -var gz
+$EDITFST -s $tictac_tmp_file -d $PXm6file -i 0
+
+${PGSM} -iment ${etaprog_hrm6} ${PXm6file} -ozsrt ${PROGTMP_file} <<EOFPGSM 
+ sortie(std,100)
+ grille(tape1,-1,-1,-1)
+ setintx(voisin)
+ compress=oui
+ heure($xhrm6)
+ CHAMP(TT,12000,11950)
+ CHAMP(ES,12000,11950)
+ CHAMP(PX,12000,11950)
+EOFPGSM
+
+
+############################################################
+# get the "change" and a"accumulation" temporary files
+
+# get the rainfall accumulation for the last 6 hrs (for proghr > 6)
+
+${PGSM} -iment $etaprog $etaprog_hrm6  -ozsrt ${PROGTMP_file} <<EOFPGSM
+ SORTIE(STD,800,r)
+ LIREE('RN',' ',-1,0,${xhr},0,' ')
+ MOINSE('RN',' ',-1,0,${xhrm6},0,' ')
+ ECRITS('RN6',-16,-1,0,${xhr},0,' ',' ',-1,IMPRIM)
+EOFPGSM
+
+fi
+
+if (( $xhrm6 <= 0 )); then
+# just do accumulated rain up to this hour and assume it's 6-hr
+# use TT, ES from 000-hr prog ( or you would have to use the previuos run, which might be a WORSE assumption)
+
+${PGSM} -iment $etaprog -ozsrt ${PROGTMP_file} <<EOFPGSM
+ SORTIE(STD,800,r)
+ LIREE('RN',' ',-1,0,${xhr},0,' ')
+ ECRITS('RN6',-16,-1,0,${xhr},0,' ',' ',-1,IMPRIM)
+EOFPGSM
+
+# copy the 00-hr TT, ES, PX fields into ${PROGTMP_file} since you need to read tem in the FORT RAN program
+
+${COMPUTEPRES} -s $etaprog_000 -d $PXm6file -var gz
+${EDITFST} -s $tictac_tmp_file -d $PXm6file -i 0
+${PGSM} -iment ${etaprog_000} ${PXm6file} -ozsrt ${PROGTMP_file} <<EOFPGSM 
+ sortie(std,100)
+ grille(tape1,-1,-1,-1)
+ setintx(voisin)
+ compress=oui
+ heure(000)
+ CHAMP(TT,12000,11950)
+ CHAMP(ES,12000,11950)
+ CHAMP(PX,12000,11950)
+EOFPGSM
+
+fi
+
+# get dpn1 field (1-hr pressure change) for the last hour for proghr > 1 (note: there is NO proghr=0, so first prog hour with data is 1
+
+if (( $xhrm1 > 0 )); then
+
+${PGSM} -iment $etaprog $etaprog_hrm1  -ozsrt ${PROGTMP_file} <<EOFPGSM
+ SORTIE(STD,800,r)
+ LIREE('PN',' ',-1,0,${xhr},0,' ')
+ MOINSE('PN',' ',-1,0,${xhrm1},0,' ')
+ ECRITS('DPN1',-16,-1,0,${xhr},0,' ',' ',-1,IMPRIM)
+EOFPGSM
+
+fi
+
+# get the AI and AS fields for this hour (these are accumulation fields like RN)
+# they are in te "modelprog" not the etaprog
+if (( $xhrm1 == 0 )); then
+${PGSM} -iment $modelprog -ozsrt ${PROGTMP_file} <<EOFPGSM
+ SORTIE(STD,800,r)
+ LIREE('AI',' ',-1,0,${xhr},0,' ')
+ ECRITS('CHAI',-16,-1,0,${xhr},0,' ',' ',-1,IMPRIM)
+ LIREE('AS',' ',-1,0,${xhr},0,' ')
+ ECRITS('CHAS',-16,-1,0,${xhr},0,' ',' ',-1,IMPRIM)
+EOFPGSM
+fi
+
+if (( $xhrm1 > 0 )); then
+${PGSM} -iment $modelprog -ozsrt ${PROGTMP_file} <<EOFPGSM
+ SORTIE(STD,800,r)
+ LIREE('AI',' ',-1,0,${xhr},0,' ')
+ MOINSE('AI',' ',-1,0,${xhrm1},0,' ')
+ ECRITS('CHAI',-16,-1,0,${xhr},0,' ',' ',-1,IMPRIM)
+ LIREE('AS',' ',-1,0,${xhr},0,' ')
+ MOINSE('AS',' ',-1,0,${xhrm1},0,' ')
+ ECRITS('CHAS',-16,-1,0,${xhr},0,' ',' ',-1,IMPRIM)
+EOFPGSM
+
+fi
+
+${PGSM} -iment ${modelprog} -ozsrt ${PROGTMP_file}  <<EOFPGSM
+  SORTIE(STD,800,r)
+  grille(tape1,-1,-1,-1)
+  setintx(voisin)
+  compress=oui
+  heure($xhr)
+  CHAMP(CX,-1)
+EOFPGSM
+
+# get the DCX field at ${Xhrp1}: (is change in NEXT hour) ... note: can't do in HRDPS at prog hour =048 since 049 doesn't exist
+if (( ${xhrp1} < 49 )); then
+
+${PGSM} -iment ${modelprog} ${modelprog_hrp1} -ozsrt ${PROGTMP_file} <<EOFPGSM
+ SORTIE(STD,800,r)
+ LIREE('CX',' ',-1,0,${xhrp1},0,' ')
+ MOINSE('CX',' ',-1,0,${xhr},0,' ')
+ ECRITS('DCX',-16,-1,0,${xhr},0,' ',' ',-1,IMPRIM)
+EOFPGSM
+
+fi
+
+
+# get QD and RB from the $modelprog
+# QD is the equivalent of the QC field in HRDPS .. it is only available in the HRDPS "model" file
+# read in QD at first + 2nd level + 3rd level (surface level is not there for QD)
+# for ETA LEVELS. 11950 is at 0.9950 sig
+# for QD at 11950 id FORTRAN prgm, you could say QD995=QD997 + (0.995000-0.997497)/(0.997497-0.990038)*(QD990-QD997)
+# stagrid:   hybrid:
+# 95369337   0.997497 hy
+# 95361878   0.990038 hy
+# 95350439   0.978599 hy
+
+${PGSM} -iment ${modelprog} -ozsrt ${PROGTMP_file}  <<EOFPGSM
+  SORTIE(STD,800,r)
+  grille(tape1,-1,-1,-1)
+  setintx(voisin)
+  compress=oui
+  HEURE(${xhr})
+  CHAMP(QD,95369337,95361878,95350439)
+EOFPGSM
+# RB isn't a model output feld any more:  CHAMP(RB,-1)
+
+############################################################
+# GL(previously known as LG) and MG are in the "icefile" (000 prog hour)
+
+$PGSM -iment ${icefile} -ozsrt ${PROGTMP_file} <<EOFPGSM
+  sortie(std,100)
+  grille(tape1,-1,-1,-1)
+  setintx(voisin)
+  compress=oui
+  HEURE(0)
+  CHAMP(GL,-1)
+  CHAMP(MG,-1)
+EOFPGSM
+
+#######################################################################################################################
+
+
+###################################################################################################
+# get "previous afternoon" prog file
+# TT, ES are in $HRDPSeta} files, CX is in ${HRDPSmodel} file
+###################################################################################################
+
+# store the results for all the aftn hours in 1 file
+${EDITFST} -s $tictac_tmp_file -d $aftn_prog -i 0
+
+if [[ -n ${aftnoonhr} ]]; then
+
+# set the "afternoon" directory name .. this is tricky, depends on whether this is a current or archive run ($6), and if it is a 00Z or a 12Z RDPS run
+# and also on the prog hour (${proj}) (!! aftn_date was set above (only used in archive option)
+
+for HR in ${aftnoonhr}; do
+
+xaftHR=`echo ${HR} | bc`
+
+ aftn_HRDPS_etaprog=${HRDPeta}/${aftn_run}_$HR
+ aftn_HRDPS_modelprog=${HRDPmodel}/${aftn_run}_$HR
+
+# these are temporary files stored in working directory "work"
+ aftn_prog_file=${workdir}/${aftn_run}_${proj}_aftn_prog_file
+ aftn_prog_pres_file=${workdir}/${aftn_run}_${proj}_aftn_prog_pres_file
+
+rm -f $aftn_prog_file $aftn_prog_pres_file
+
+${COMPUTEPRES} -s ${aftn_HRDPS_etaprog} -d ${aftn_prog_pres_file} -var gz
+
+${EDITFST} -s ${tictac_tmp_file} -d ${aftn_prog_pres_file}  -i 0
+
+${PGSM} -iment ${tictac_tmp_file} ${aftn_prog_pres_file} ${aftn_HRDPS_etaprog} ${aftn_HRDPS_modelprog} -ozsrt ${aftn_prog_file} <<EOFPGSM
+ sortie(std,100)
+ grille(tape1,-1,-1,-1)
+ setintx(voisin)
+ compress=oui
+ heure($xaftHR)
+ CHAMP(TT,12000,11950)
+ CHAMP(ES,12000,11950)
+ CHAMP(PX,12000,11950)
+ CHAMP(CX,0)
+EOFPGSM
+
+# copy the aftnoon prog file for each aftn hour to 1 big aftn prog file
+${EDITFST} -s $aftn_prog_file -d $aftn_prog -i 0
+
+done
+
+fi  # if (( -n $aftnoonhr )); then
+
+# get backhr prog file
+###################################################################################################
+# store the results for all the back hours in 1 file
+${EDITFST} -s $tictac_tmp_file -d $back_prog -i 0
+
+if [[ -n $backhr ]]; then
+
+for HR in $backhr; do
+
+xbackHR=`echo ${HR} | bc`
+
+ back_HRDPS_etaprog=${HRDPeta}/${back_run}_$HR
+ back_HRDPS_modelprog=${HRDPmodel}/${back_run}_$HR
+
+# these are temporary files stored in working directory "work"
+ back_prog_file=${workdir}/back_prog_file_${HRDPS_run}_${proj}
+ back_prog_pres_file=${workdir}/back_prog_pres_file_${HRDPS_run}_${proj}
+
+rm -f $back_prog_file $back_prog_pres_file
+
+${COMPUTEPRES} -s ${back_HRDPS_etaprog} -d $back_prog_pres_file -var gz
+
+${EDITFST} -s $tictac_tmp_file -d $back_prog_pres_file  -i 0
+
+${PGSM} -iment ${tictac_tmp_file} ${back_prog_pres_file} ${back_HRDPS_etaprog} ${back_HRDPS_modelprog}  -ozsrt ${back_prog_file} <<EOFPGSM
+ sortie(std,100)
+ grille(tape1,-1,-1,-1)
+ setintx(voisin)
+ compress=oui
+ heure($xbackHR)
+ CHAMP(TT,12000,11950)
+ CHAMP(ES,12000,11950)
+ CHAMP(PX,12000,11950)
+ CHAMP(CX,0)
+EOFPGSM
+# copy the back prog file for each aftn hour to 1 big aftn prog file
+${EDITFST} -s $back_prog_file -d $back_prog -i 0
+
+done
+
+# if (( -n $backhr )); then
+fi
+
+
+###################################################################################################
+
+
+### BEGIN CALCULATIONS in FORTRAN PROGRAM:
+
+# write a namelist file:for the FORTRAN PROGRAM
+
+echo '&FOG_PARAMS'  >   ${fog_namelist_file}
+echo 'grid_res=2.5' >> ${fog_namelist_file}
+echo 'runtime='$4 >>    ${fog_namelist_file}
+echo 'progtime='$5 >>   ${fog_namelist_file}
+echo 'prev6_hr='$xhrm6 >>   ${fog_namelist_file}
+echo 'prev6_lev=2' >>  ${fog_namelist_file}
+echo 'aft_lev=2' >>  ${fog_namelist_file}
+  if [[ -n ${aftnoonhr} ]]; then
+ echo 'aftnoonhr='${aftnoonhr}  >>   ${fog_namelist_file}
+elif [[ -z $aftnoonhr ]]; then
+ echo 'aftnoonhr=999'  >>   ${fog_namelist_file}
+fi
+  if [[ -n ${backhr} ]]; then
+ echo 'backhr='${backhr}  >>   ${fog_namelist_file}
+elif [[ -z ${backhr} ]]; then
+ echo 'backhr=999'  >>   ${fog_namelist_file}
+fi
+echo '/' >>             ${fog_namelist_file}
+
+# run the FORTRAN program next in run_calc_fog
+
+echo calculating fog categories and visibilities
+
+     out_file=${workdir}/fog_${HRDPS_run}_${proj}
+     fcst_file=${workdir}/fog_A_${HRDPS_run}_${proj}
+     fcst_file_B=${workdir}/fog_B_${HRDPS_run}_${proj}
+ tmp_fcst_file=${workdir}/tmp_A_${HRDPS_run}_${proj} 
+
+ rm -f ${fcst_file} ${fcst_file}.zfst  $tmp_fcst_file ${out_file}
+
+####################################################################### 
+RB_file=${workdir}/eta_RB_${HRDPS_run}_${proj}_withzcrop
+ ${scriptdir}/hrdps-calc_RB_eta ${HRDPS_run} ${proj} ${RB_file} 
+ $EDITFST -s ${RB_file} -d ${PROGTMP_file} -i 0
+
+####################################################################### 
+
+#case $6 in current)
+ 
+${programdir}/hrdps_eta_fogstratusA  ${etaprog} ${PROGTMP_file} ${aftn_prog} ${back_prog} ${fog_namelist_file} ${fcst_file} $tmp_fcst_file
+
+
+# write the coord fields into these files so you can make images
+$EDITFST -s ${tictac_tmp_file} -d $fcst_file  -i 0
+$EDITFST -s ${tictac_tmp_file} -d $tmp_fcst_file -i 0
+
+# copy the fcst_file to fcst_file_B to do the patch
+ cp ${fcst_file}  ${fcst_file_B}
+
+

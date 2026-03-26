@@ -1,0 +1,72 @@
+#!/bin/bash
+set -x
+#   option -x is for debugging
+##!/bin/bash
+## set -x
+
+# to run: hrdpd-calc_RB ${RDPSrun} ${proj} > mess 2>&1
+#   e.g.  hrdps-calc_RB 2021072112 012 > mess  2>&1 
+
+HRDPS_run=${1}
+proj=${2}
+xhr=`echo ${proj} | bc`
+
+. /home/wrb657/FOGST_FCST/hrdps/scripts/hrdps_fogst_params
+
+#qmodeldata=/space/hall4/sitestore/eccc/cmod/prod/hubs/gridpt/dbase
+etaprog=${HRDPeta}/${HRDPS_run}_${proj}
+
+# don't really need this ... the field there is ME which is the same as GZ at sigma=1
+orogprog=${HRDPeta}/${HRDPS_run}_000
+
+coordfile=${workdir}/eta_coord_${HRDPS_run}_${proj}
+rm -f $coordfile
+
+# get the tictac records for the NAM window
+$ZCROP -src $etaprog -dst $coordfile -imin $mini -jmin $minj -imax $maxi -jmax $maxj
+
+eta_prog_tmp=${workdir}/eta_prog_${HRDPS_run}_${proj}_withzcrop
+PXfile=${workdir}/eta_PX_${HRDPS_run}_${proj}
+tictac_tmp_file=${workdir}/eta_tictac_${HRDPS_run}_${proj}
+RB_file=${workdir}/eta_RB_${HRDPS_run}_${proj}_withzcrop
+
+rm -f ${PXfile} ${tictac_tmp_file}
+
+$EDITFST -s ${etaprog}  -d ${tictac_tmp_file}  <<FINEDIT
+ desire(-1,'>>',-1,-1,-1,-1,-1)
+ desire(-1,'^^',-1,-1,-1,-1,-1)
+FINEDIT
+
+############################################################
+# get the PX field (pressure at eta levels)
+ 
+${COMPUTEPRES} -s ${etaprog} -d ${PXfile} -var gz
+
+$EDITFST -s ${tictac_tmp_file} -d ${PXfile} -i 0
+
+############################################################
+# 12000 is sig 1.0; 11950 is sig 0.9950
+# J8 and J9 at 1195 are the aggregated value is type 5 
+# CJM - removed ${orogprog} from pgsm input files, do not need
+
+$PGSM -iment ${coordfile} ${PXfile} ${etaprog} -ozsrt ${eta_prog_tmp} <<EOFPGSM 
+ sortie(std,100)
+ grille(tape1,-1,-1,-1)
+ setintx(voisin)
+ compress=oui
+ heure($xhr)
+ CHAMP(GZ,12000,11950)
+ CHAMP(TT,11950)
+ CHAMP(HU,11950)
+ CHAMP(WDUV,11950)
+ CHAMP(PX,12000,11950)
+ CHAMP(J8,1195)
+ CHAMP(J9,1195) 
+EOFPGSM
+
+
+${programdir}/compute_RB_eta ${eta_prog_tmp} ${RB_file}
+
+$EDITFST -s ${coordfile} -d ${RB_file} -i 0
+
+exit 0

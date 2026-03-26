@@ -1,0 +1,26 @@
+# hrdps_fogst_params
+
+. ${HOME}/UNIVERSAL_PARAMS
+
+ scriptdir=${HOME}/FOGST_FCST/hrdps/scripts
+programdir=${HOME}/FOGST_FCST/hrdps/programs
+workdir=${hall1_user}/hrdps/work/fogst
+ fcstdir=${hall1_user}/hrdps/fcsts/fogst
+develdir=${hall1_user}/hrdps/devel
+imagepath=${hall1_user}/hrdps/images/fogst
+miss_image_dir=${hall1_user}/hrdps/images/missing_images/fogst
+mkdir -p ${fcstdir}
+
+# development data directories for holding prog and anal files 
+mkdir -p ${develdir}/eta
+mkdir -p ${develdir}/anal
+
+# "zcrop" to the NAM window
+# these are the bounds for the WHOLE hrdps model-output grid
+mini=1
+maxi=2540
+minj=1
+maxj=1290
+
+resolution=2.5
+

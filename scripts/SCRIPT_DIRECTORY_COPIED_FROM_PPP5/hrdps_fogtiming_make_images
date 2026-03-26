@@ -1,0 +1,498 @@
+#!/bin/bash
+set -x
+# option -x is for debugging
+
+######## NOTES #######################
+# make images for fog onset, dissipation times and duration
+# for reference: l test_make_images
+
+# ${script_dir}/hrdps_fogtiming_make_images $yy $mm $dd $runh NAT 1
+# ${script_dir}/hrdps_fogtiming_make_images $yy $mm $dd $runh NAT 2
+
+# ./hrdps_fogtiming_make_images 2014 12 03 12 NAT 1 > mess_foo 2>&1
+# ./hrdps_fogtiming_make_images 2014 12 03 12 NAT 2 > mess_foo 2>&1
+
+######################################
+
+. ${HOME}/FOGST_FCST/hrdps/scripts/hrdps_fogst_params
+
+HRDPS_run=${1}${2}${3}${4}
+image_dir=${imagepath}/${HRDPS_run}/NorthAmerica/
+
+# nextday=`$RDATE -nV ${HRDPS_run} +24  | cut -c1-8`
+
+# set image x and y sizes:
+# img_x=1210
+ img_x=1030
+ img_y=550
+
+if (( $6==1 )); then
+
+if (( $4==00 )); then
+ vyy1=`${RDATE} -nV ${HRDPS_run} +1  | cut -c1-4`
+ vmm1=`${RDATE} -nV ${HRDPS_run} +1  | cut -c5-6`
+ vdd1=`${RDATE} -nV ${HRDPS_run} +1  | cut -c7-8`
+ vyy2=`${RDATE} -nV ${HRDPS_run} +18  | cut -c1-4`
+ vmm2=`${RDATE} -nV ${HRDPS_run} +18  | cut -c5-6`
+ vdd2=`${RDATE} -nV ${HRDPS_run} +18  | cut -c7-8`
+elif (( $4==12 )); then
+ 
+ vyy1=`${RDATE} -nV ${HRDPS_run} +6  | cut -c1-4`
+ vmm1=`${RDATE} -nV ${HRDPS_run} +6  | cut -c5-6`
+ vdd1=`${RDATE} -nV ${HRDPS_run} +6  | cut -c7-8`
+ vyy2=`${RDATE} -nV ${HRDPS_run} +30  | cut -c1-4`
+ vmm2=`${RDATE} -nV ${HRDPS_run} +30  | cut -c5-6`
+ vdd2=`${RDATE} -nV ${HRDPS_run} +30  | cut -c7-8`
+fi
+
+prog=${workdir}/${HRDPS_run}_fogtimcalc_1
+save_name=${HRDPS_run}_day1
+
+elif (( $6==2 )); then
+
+if (( $4==00 )); then
+ vyy1=`${RDATE} -nV ${HRDPS_run} +18  | cut -c1-4`
+ vmm1=`${RDATE} -nV ${HRDPS_run} +18  | cut -c5-6`
+ vdd1=`${RDATE} -nV ${HRDPS_run} +18  | cut -c7-8`
+ vyy2=`${RDATE} -nV ${HRDPS_run} +42  | cut -c1-4`
+ vmm2=`${RDATE} -nV ${HRDPS_run} +42  | cut -c5-6`
+ vdd2=`${RDATE} -nV ${HRDPS_run} +42  | cut -c7-8`
+
+elif (( $4==12 )); then
+ vyy1=`${RDATE} -nV ${HRDPS_run} +30  | cut -c1-4`
+ vmm1=`${RDATE} -nV ${HRDPS_run} +30  | cut -c5-6`
+ vdd1=`${RDATE} -nV ${HRDPS_run} +30  | cut -c7-8`
+ vyy2=`${RDATE} -nV ${HRDPS_run} +48  | cut -c1-4`
+ vmm2=`${RDATE} -nV ${HRDPS_run} +48  | cut -c5-6`
+ vdd2=`${RDATE} -nV ${HRDPS_run} +48  | cut -c7-8`
+fi
+
+prog=${workdir}/${HRDPS_run}_fogtimcalc_2
+save_name=${HRDPS_run}_day2
+
+fi
+
+###############################################################################
+#
+#   Make a macro to plot FBEG
+#
+##############################################################################
+rm -f ${workdir}/macro_beg_${HRDPS_run}
+
+rec1=FBEG
+
+# save_name=${HRDPS_run}_day1
+#!! ADD /FST to save_dir so the web html can assign a unique name to look for
+conparam=$rec1
+mkdir -p ${image_dir}/${conparam}/FST
+save_dir=${image_dir}/${conparam}/FST
+#
+
+if (( $6==1 )); then
+ cp ${miss_image_dir}/001.png ${save_dir}/${save_name}.png
+ legend_name="Fog Onset Hour Day 1"
+elif (( $6==2 )); then
+ cp ${miss_image_dir}/002.png ${save_dir}/${save_name}.png
+ legend_name="Fog Onset Hour Day 2"
+fi
+
+# define color value table for FBEG
+
+echo "VALUTABLE sig1 CLEAR;"  > ${workdir}/macro_beg_${HRDPS_run}
+
+if (( $6==1 )); then
+
+if (( $4==00 )); then
+
+echo "VALUTABLE sig1  -label \"18Z\" -lowtype .GE. -low 1.0 -hightype .LE. -high 1.0 -colortype .SOLID. -color \"#BFBFBF\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"16-17Z\" -lowtype .GE. -low 12.0 -hightype .LE. -high 12.0 -colortype .SOLID. -color \"#FF0000\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"14-15Z\" -lowtype .GE. -low 11.0 -hightype .LE. -high 11.0 -colortype .SOLID. -color \"#FFD700\" ;"   >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"12-13Z\" -lowtype .GE. -low 10.0 -hightype .LE. -high 10.0 -colortype .SOLID. -color \"#FFFF00\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"10-11Z\" -lowtype .GE. -low 9.0 -hightype .LE. -high 9.0 -colortype .SOLID. -color \"#54FF9F\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"08-09Z\" -lowtype .GE. -low 8.0 -hightype .LE. -high 8.0 -colortype .SOLID. -color \"#00CD66\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"06-07Z\" -lowtype .GE. -low 7.0 -hightype .LE. -high 7.0 -colortype .SOLID. -color \"#7EC0EE\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"04-05Z\" -lowtype .GE. -low 6.0 -hightype .LE. -high 6.0 -colortype .SOLID. -color \"#4876FF\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"02-03Z\" -lowtype .GE. -low 5.0 -hightype .LE. -high 5.0 -colortype .SOLID. -color \"#00008B\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"01Z Day 1\" -lowtype .GE. -low 4.0 -hightype .LE. -high 4.0 -colortype .SOLID. -color \"#01B1FF\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+
+elif (( $4==12 )); then
+
+echo "VALUTABLE sig1  -label \"18Z\" -lowtype .GE. -low 13.0 -hightype .LE. -high 13.0 -colortype .SOLID. -color \"#C01A1A\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"16-17Z\" -lowtype .GE. -low 12.0 -hightype .LE. -high 12.0 -colortype .SOLID. -color \"#FF0000\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"14-15Z\" -lowtype .GE. -low 11.0 -hightype .LE. -high 11.0 -colortype .SOLID. -color \"#FFD700\" ;"   >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"12-13Z\" -lowtype .GE. -low 10.0 -hightype .LE. -high 10.0 -colortype .SOLID. -color \"#FFFF00\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"10-11Z\" -lowtype .GE. -low 9.0 -hightype .LE. -high 9.0 -colortype .SOLID. -color \"#54FF9F\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"08-09Z\" -lowtype .GE. -low 8.0 -hightype .LE. -high 8.0 -colortype .SOLID. -color \"#00CD66\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"06-07Z\" -lowtype .GE. -low 7.0 -hightype .LE. -high 7.0 -colortype .SOLID. -color \"#7EC0EE\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"04-05Z\" -lowtype .GE. -low 6.0 -hightype .LE. -high 6.0 -colortype .SOLID. -color \"#4876FF\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"02-03Z\" -lowtype .GE. -low 5.0 -hightype .LE. -high 5.0 -colortype .SOLID. -color \"#00008B\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"00-01Z Day 2\" -lowtype .GE. -low 4.0 -hightype .LE. -high 4.0 -colortype .SOLID. -color \"#01B1FF\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"22-23Z\" -lowtype .GE. -low 3.0 -hightype .LE. -high 3.0 -colortype .SOLID. -color \"#7F7F7F\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"20-21Z\" -lowtype .GE. -low 2.0 -hightype .LE. -high 2.0 -colortype .SOLID. -color \"#A3A3A3\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"18-19Z Day 1\" -lowtype .GE. -low 1.0 -hightype .LE. -high 1.0 -colortype .SOLID. -color \"#BFBFBF\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+
+fi
+
+elif (( $6==2 )); then
+
+if (( $4==00 )); then
+
+echo "VALUTABLE sig1  -label \"18Z\" -lowtype .GE. -low 13.0 -hightype .LE. -high 13.0 -colortype .SOLID. -color \"#C01A1A\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"16-17Z\" -lowtype .GE. -low 12.0 -hightype .LE. -high 12.0 -colortype .SOLID. -color \"#FF0000\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"14-15Z\" -lowtype .GE. -low 11.0 -hightype .LE. -high 11.0 -colortype .SOLID. -color \"#FFD700\" ;"   >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"12-13Z\" -lowtype .GE. -low 10.0 -hightype .LE. -high 10.0 -colortype .SOLID. -color \"#FFFF00\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"10-11Z\" -lowtype .GE. -low 9.0 -hightype .LE. -high 9.0 -colortype .SOLID. -color \"#54FF9F\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"08-09Z\" -lowtype .GE. -low 8.0 -hightype .LE. -high 8.0 -colortype .SOLID. -color \"#00CD66\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"06-07Z\" -lowtype .GE. -low 7.0 -hightype .LE. -high 7.0 -colortype .SOLID. -color \"#7EC0EE\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"04-05Z\" -lowtype .GE. -low 6.0 -hightype .LE. -high 6.0 -colortype .SOLID. -color \"#4876FF\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"02-03Z\" -lowtype .GE. -low 5.0 -hightype .LE. -high 5.0 -colortype .SOLID. -color \"#00008B\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"00-01Z Day 2\" -lowtype .GE. -low 4.0 -hightype .LE. -high 4.0 -colortype .SOLID. -color \"#01B1FF\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"22-23Z\" -lowtype .GE. -low 3.0 -hightype .LE. -high 3.0 -colortype .SOLID. -color \"#7F7F7F\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"20-21Z\" -lowtype .GE. -low 2.0 -hightype .LE. -high 2.0 -colortype .SOLID. -color \"#A3A3A3\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"18-19Z Day 1\" -lowtype .GE. -low 1.0 -hightype .LE. -high 1.0 -colortype .SOLID. -color \"#BFBFBF\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+
+elif (( $4==12 )); then
+
+echo "VALUTABLE sig1  -label \"12Z\" -lowtype .GE. -low 10.0 -hightype .LE. -high 10.0 -colortype .SOLID. -color \"#FFFF00\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"10-11Z\" -lowtype .GE. -low 9.0 -hightype .LE. -high 9.0 -colortype .SOLID. -color \"#54FF9F\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"08-09Z\" -lowtype .GE. -low 8.0 -hightype .LE. -high 8.0 -colortype .SOLID. -color \"#00CD66\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"06-07Z\" -lowtype .GE. -low 7.0 -hightype .LE. -high 7.0 -colortype .SOLID. -color \"#7EC0EE\" ;"    >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"04-05Z\" -lowtype .GE. -low 6.0 -hightype .LE. -high 6.0 -colortype .SOLID. -color \"#4876FF\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"02-03Z\" -lowtype .GE. -low 5.0 -hightype .LE. -high 5.0 -colortype .SOLID. -color \"#00008B\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"00-01Z Day 3\" -lowtype .GE. -low 4.0 -hightype .LE. -high 4.0 -colortype .SOLID. -color \"#01B1FF\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"22-23Z\" -lowtype .GE. -low 3.0 -hightype .LE. -high 3.0 -colortype .SOLID. -color \"#7F7F7F\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"20-21Z\" -lowtype .GE. -low 2.0 -hightype .LE. -high 2.0 -colortype .SOLID. -color \"#A3A3A3\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"18-19Z Day 2\" -lowtype .GE. -low 1.0 -hightype .LE. -high 1.0 -colortype .SOLID. -color \"#BFBFBF\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+
+fi
+
+
+fi
+
+#########################################################################################
+
+
+#########################################################################################
+
+echo "FILE $prog ;" >> ${workdir}/macro_beg_${HRDPS_run}
+
+awk '{print}'  ${MAX_macro_dir}/plot_TAF_sites  >> ${workdir}/macro_beg_${HRDPS_run}
+
+# set field 1
+#echo "set E1 [ RECORD varname=\"$rec1\" ip1=0 ip2=6 ip3=0 etiket=FOG ];" >> ${workdir}/macro_beg_${HRDPS_run}
+echo "set E1 [ RECORD varname=\"$rec1\" ];" >> ${workdir}/macro_beg_${HRDPS_run}
+echo "DICT varname=\"$rec1\" desc=FBEG unit=(none)  factor=1.0;"  >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "GEODEF id=UDF1 name=MYPROJ record_id=\$E1 ;"   >> ${workdir}/macro_beg_${HRDPS_run}
+echo "GEOGRAPHY color=.black. thickness=2 meridian=.T. border=.T. projection=.UDF1.;" >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "LAYER bg1layer SET depth=.PRE_ALL.;"   >> ${workdir}/macro_beg_${HRDPS_run}
+echo "LAYER fg1layer SET depth=.POST_ALL.;"   >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "LAYER bg1layer ADD FILL_GPD data_tag=\$E1 -valut sig1 -interpolate 0 ;"   >> ${workdir}/macro_beg_${HRDPS_run}
+# echo "LAYER bg1layer ADD CONTOUR data_tag=\$E1 values=(4,5) -color \"#000000\" -style 0 -thick 1 label=5 labels_boxed=0 ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "LAYER fg1layer ADD COLORBAR -width 60 -height 300 -dx 2 -dy 225 -fillcolor \"#ffffff\" -valut sig1 -title \"FOG ONSET\" -spc 0.0  -fntSize 2.0 -type .VERTICAL. -bdwidth 0 ;"   >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "LEGEND RESET ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "LEGEND pos=.UL. fld=1 ;" >> ${workdir}/macro_beg_${HRDPS_run}
+echo "LEGEND Text=1 ;" >> ${workdir}/macro_beg_${HRDPS_run}
+echo "LEGEND Max=0 ;" >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "LEGEND col=1 line=1 color=.black. txt=\"${legend_name}\" ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+
+#echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 06Z $vdd1 $vmm1 $vyy1 - 06Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_beg_${HRDPS_run}
+if (( $6==1 && $4==00 )); then
+ echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 01Z $vdd1 $vmm1 $vyy1 - 18Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_beg_${HRDPS_run}
+elif (( $6==2 && $4==00 )); then 
+ echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 18Z $vdd1 $vmm1 $vyy1 - 18Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_beg_${HRDPS_run}
+elif (( $6==1 && $4==12 )); then 
+ echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 18Z $vdd1 $vmm1 $vyy1 - 18Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_beg_${HRDPS_run}
+elif (( $6==2 && $4==12 )); then 
+ echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 18Z $vdd1 $vmm1 $vyy1 - 12Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_beg_${HRDPS_run}
+fi
+
+echo "SAVE RASTER filename=${save_dir}/${save_name} format=.PNG. ;" >> ${workdir}/macro_beg_${HRDPS_run}
+
+echo "FREE .ALL. ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+echo "CLEAR ;"  >> ${workdir}/macro_beg_${HRDPS_run}
+
+$XBATCH  $MAX2 -macro ${workdir}/macro_beg_${HRDPS_run} -dict_def_interv -geometrie ${img_x}x${img_y} -batch -GPX
+
+# cp ${workdir}/macro_beg_${HRDPS_run} ${workdir}/macro_beg_${HRDPS_run}
+
+###############################################################################
+#
+#   Make a macro to plot FEND
+#
+##############################################################################
+rm -f ${workdir}/macro_end_${HRDPS_run}
+
+rec1=FEND
+
+# save_name=${HRDPS_run}_day1
+conparam=$rec1
+mkdir -p ${image_dir}/$conparam/FST
+save_dir=${image_dir}/$conparam/FST
+#
+
+if (( $6==1 )); then
+ cp ${miss_image_dir}/001.png ${save_dir}/${save_name}.png
+ legend_name="Fog Dissipation Hour Day 1"
+elif (( $6==2 )); then
+ cp ${miss_image_dir}/002.png ${save_dir}/${save_name}.png
+ legend_name="Fog Dissipation Hour Day 2"
+fi
+
+# define same color value table for FEND as for FBEG
+
+echo "VALUTABLE sig1 CLEAR;"  > ${workdir}/macro_end_${HRDPS_run}
+
+if (( $6==1 )); then
+
+if (( $4==00 )); then
+
+echo "VALUTABLE sig1  -label \"18-19Z\" -lowtype .GE. -low 1.0 -hightype .LE. -high 1.0 -colortype .SOLID. -color \"#BFBFBF\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"16-17Z\" -lowtype .GE. -low 12.0 -hightype .LE. -high 12.0 -colortype .SOLID. -color \"#FF0000\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"14-15Z\" -lowtype .GE. -low 11.0 -hightype .LE. -high 11.0 -colortype .SOLID. -color \"#FFD700\" ;"   >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"12-13Z\" -lowtype .GE. -low 10.0 -hightype .LE. -high 10.0 -colortype .SOLID. -color \"#FFFF00\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"10-11Z\" -lowtype .GE. -low 9.0 -hightype .LE. -high 9.0 -colortype .SOLID. -color \"#54FF9F\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"08-09Z\" -lowtype .GE. -low 8.0 -hightype .LE. -high 8.0 -colortype .SOLID. -color \"#00CD66\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"06-07Z\" -lowtype .GE. -low 7.0 -hightype .LE. -high 7.0 -colortype .SOLID. -color \"#7EC0EE\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"04-05Z\" -lowtype .GE. -low 6.0 -hightype .LE. -high 6.0 -colortype .SOLID. -color \"#4876FF\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"02-03Z\" -lowtype .GE. -low 5.0 -hightype .LE. -high 5.0 -colortype .SOLID. -color \"#00008B\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"01Z Day 1\" -lowtype .GE. -low 4.0 -hightype .LE. -high 4.0 -colortype .SOLID. -color \"#01B1FF\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+
+elif (( $4==12 )); then
+
+echo "VALUTABLE sig1  -label \"18Z\" -lowtype .GE. -low 13.0 -hightype .LE. -high 13.0 -colortype .SOLID. -color \"#C01A1A\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"16-17Z\" -lowtype .GE. -low 12.0 -hightype .LE. -high 12.0 -colortype .SOLID. -color \"#FF0000\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"14-15Z\" -lowtype .GE. -low 11.0 -hightype .LE. -high 11.0 -colortype .SOLID. -color \"#FFD700\" ;"   >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"12-13Z\" -lowtype .GE. -low 10.0 -hightype .LE. -high 10.0 -colortype .SOLID. -color \"#FFFF00\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"10-11Z\" -lowtype .GE. -low 9.0 -hightype .LE. -high 9.0 -colortype .SOLID. -color \"#54FF9F\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"08-09Z\" -lowtype .GE. -low 8.0 -hightype .LE. -high 8.0 -colortype .SOLID. -color \"#00CD66\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"06-07Z\" -lowtype .GE. -low 7.0 -hightype .LE. -high 7.0 -colortype .SOLID. -color \"#7EC0EE\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"04-05Z\" -lowtype .GE. -low 6.0 -hightype .LE. -high 6.0 -colortype .SOLID. -color \"#4876FF\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"02-03Z\" -lowtype .GE. -low 5.0 -hightype .LE. -high 5.0 -colortype .SOLID. -color \"#00008B\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"00-01Z Day 2\" -lowtype .GE. -low 4.0 -hightype .LE. -high 4.0 -colortype .SOLID. -color \"#01B1FF\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"22-23Z\" -lowtype .GE. -low 3.0 -hightype .LE. -high 3.0 -colortype .SOLID. -color \"#7F7F7F\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"20-21Z\" -lowtype .GE. -low 2.0 -hightype .LE. -high 2.0 -colortype .SOLID. -color \"#A3A3A3\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"18-19Z Day 1\" -lowtype .GE. -low 1.0 -hightype .LE. -high 1.0 -colortype .SOLID. -color \"#BFBFBF\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+
+fi
+
+elif (( $6==2 )); then
+
+if (( $4==00 )); then
+
+echo "VALUTABLE sig1  -label \"18Z\" -lowtype .GE. -low 13.0 -hightype .LE. -high 13.0 -colortype .SOLID. -color \"#C01A1A\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"16-17Z\" -lowtype .GE. -low 12.0 -hightype .LE. -high 12.0 -colortype .SOLID. -color \"#FF0000\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"14-15Z\" -lowtype .GE. -low 11.0 -hightype .LE. -high 11.0 -colortype .SOLID. -color \"#FFD700\" ;"   >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"12-13Z\" -lowtype .GE. -low 10.0 -hightype .LE. -high 10.0 -colortype .SOLID. -color \"#FFFF00\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"10-11Z\" -lowtype .GE. -low 9.0 -hightype .LE. -high 9.0 -colortype .SOLID. -color \"#54FF9F\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"08-09Z\" -lowtype .GE. -low 8.0 -hightype .LE. -high 8.0 -colortype .SOLID. -color \"#00CD66\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"06-07Z\" -lowtype .GE. -low 7.0 -hightype .LE. -high 7.0 -colortype .SOLID. -color \"#7EC0EE\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"04-05Z\" -lowtype .GE. -low 6.0 -hightype .LE. -high 6.0 -colortype .SOLID. -color \"#4876FF\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"02-03Z\" -lowtype .GE. -low 5.0 -hightype .LE. -high 5.0 -colortype .SOLID. -color \"#00008B\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"00-01Z Day 2\" -lowtype .GE. -low 4.0 -hightype .LE. -high 4.0 -colortype .SOLID. -color \"#01B1FF\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"22-23Z\" -lowtype .GE. -low 3.0 -hightype .LE. -high 3.0 -colortype .SOLID. -color \"#7F7F7F\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"20-21Z\" -lowtype .GE. -low 2.0 -hightype .LE. -high 2.0 -colortype .SOLID. -color \"#A3A3A3\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"18-19Z Day 1\" -lowtype .GE. -low 1.0 -hightype .LE. -high 1.0 -colortype .SOLID. -color \"#BFBFBF\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+
+elif (( $4==12 )); then
+
+echo "VALUTABLE sig1  -label \"12Z\" -lowtype .GE. -low 10.0 -hightype .LE. -high 10.0 -colortype .SOLID. -color \"#FFFF00\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"10-11Z\" -lowtype .GE. -low 9.0 -hightype .LE. -high 9.0 -colortype .SOLID. -color \"#54FF9F\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"08-09Z\" -lowtype .GE. -low 8.0 -hightype .LE. -high 8.0 -colortype .SOLID. -color \"#00CD66\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"06-07Z\" -lowtype .GE. -low 7.0 -hightype .LE. -high 7.0 -colortype .SOLID. -color \"#7EC0EE\" ;"    >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"04-05Z\" -lowtype .GE. -low 6.0 -hightype .LE. -high 6.0 -colortype .SOLID. -color \"#4876FF\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"02-03Z\" -lowtype .GE. -low 5.0 -hightype .LE. -high 5.0 -colortype .SOLID. -color \"#00008B\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"00-01Z Day 3\" -lowtype .GE. -low 4.0 -hightype .LE. -high 4.0 -colortype .SOLID. -color \"#01B1FF\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "VALUTABLE sig1  -label \"22-23Z\" -lowtype .GE. -low 3.0 -hightype .LE. -high 3.0 -colortype .SOLID. -color \"#7F7F7F\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"20-21Z\" -lowtype .GE. -low 2.0 -hightype .LE. -high 2.0 -colortype .SOLID. -color \"#A3A3A3\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"18-19Z Day 2\" -lowtype .GE. -low 1.0 -hightype .LE. -high 1.0 -colortype .SOLID. -color \"#BFBFBF\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+
+fi
+
+
+fi
+
+#########################################################################################
+
+echo "FILE $prog ;" >> ${workdir}/macro_end_${HRDPS_run}
+
+awk '{print}'  ${MAX_macro_dir}/plot_TAF_sites  >> ${workdir}/macro_beg_${HRDPS_run}
+
+# set field 1
+#echo "set E1 [ RECORD varname=\"$rec1\" ip1=0 ip2=6 ip3=0 etiket=FOG ];" >> ${workdir}/macro_end_${HRDPS_run}
+echo "set E1 [ RECORD varname=\"$rec1\" ];" >> ${workdir}/macro_end_${HRDPS_run}
+echo "DICT varname=\"$rec1\" desc=FBEG unit=(none)  factor=1.0;"  >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "GEODEF id=UDF1 name=MYPROJ record_id=\$E1 ;"   >> ${workdir}/macro_end_${HRDPS_run}
+echo "GEOGRAPHY color=.black. thickness=2 meridian=.T. border=.T. projection=.UDF1.;" >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "LAYER bg1layer SET depth=.PRE_ALL.;"   >> ${workdir}/macro_end_${HRDPS_run}
+echo "LAYER fg1layer SET depth=.POST_ALL.;"   >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "LAYER bg1layer ADD FILL_GPD data_tag=\$E1 -valut sig1 -interpolate 0 ;"   >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "LAYER fg1layer ADD COLORBAR -width 60 -height 300 -dx 2 -dy 225 -fillcolor \"#ffffff\" -valut sig1 -title \"FOG DISIP\" -spc 0.0  -fntSize 2.0 -type .VERTICAL. -bdwidth 0 ;"   >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "LEGEND RESET ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "LEGEND pos=.UL. fld=1 ;" >> ${workdir}/macro_end_${HRDPS_run}
+echo "LEGEND Text=1 ;" >> ${workdir}/macro_end_${HRDPS_run}
+echo "LEGEND Max=0 ;" >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "LEGEND col=1 line=1 color=.black. txt=\"${legend_name}\" ;"  >> ${workdir}/macro_end_${HRDPS_run}
+# echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 06Z $vdd1 $vmm1 $vyy1 - 06Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_end_${HRDPS_run}
+if (( $6==1 && $4==00 )); then
+ echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 01Z $vdd1 $vmm1 $vyy1 - 18Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_end_${HRDPS_run}
+elif (( $6==2 && $4==00 )); then 
+ echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 18Z $vdd1 $vmm1 $vyy1 - 18Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_end_${HRDPS_run}
+elif (( $6==1 && $4==12 )); then 
+ echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 18Z $vdd1 $vmm1 $vyy1 - 18Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_end_${HRDPS_run}
+elif (( $6==2 && $4==12 )); then 
+ echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 18Z $vdd1 $vmm1 $vyy1 - 12Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_end_${HRDPS_run}
+fi
+
+echo "SAVE RASTER filename=${save_dir}/${save_name} format=.PNG. ;" >> ${workdir}/macro_end_${HRDPS_run}
+
+echo "FREE .ALL. ;"  >> ${workdir}/macro_end_${HRDPS_run}
+echo "CLEAR ;"  >> ${workdir}/macro_end_${HRDPS_run}
+
+$XBATCH  $MAX2 -macro ${workdir}/macro_end_${HRDPS_run} -geometrie ${img_x}x${img_y} -batch -GPX
+
+
+# cp ${workdir}/macro_end_${HRDPS_run} ${workdir}/macro_end_${HRDPS_run}
+
+
+###############################################################################
+#
+#   Make a macro to plot FDUR#
+
+##############################################################################
+rm -f ${workdir}/macro_dur_${HRDPS_run}
+
+rec1=FDUR
+
+# save_name=${HRDPS_run}_day1
+conparam=$rec1
+mkdir -p ${image_dir}/$conparam/FST
+save_dir=${image_dir}/$conparam/FST
+#
+if (( $6==1 )); then
+ cp ${miss_image_dir}/001.png ${save_dir}/${save_name}.png
+ legend_name="Continuous Fog Duration Day 1 (Hours)"
+elif (( $6==2 )); then
+ cp ${miss_image_dir}/002.png ${save_dir}/${save_name}.png
+ legend_name="Continuous Fog Duration Day 2 (Hours) "
+fi
+
+# define color value table for FDUR: 1,1-2,2-4,4-6,6-12,12-18,18-24
+# 
+echo "VALUTABLE sig1 CLEAR;"  > ${workdir}/macro_dur_${HRDPS_run}
+
+# the order is important - determines if colorbar goes from early to later, or vice versa (here it's early to later)
+if (( $6==1  && $4==00 )); then
+echo "VALUTABLE sig1  -label \"12-18 hr\" -lowtype .GT. -low 12.0 -hightype .LE. -high 19.0 -colortype .SOLID. -color \"#0000CC\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"6-12 hr\" -lowtype .GT. -low 6.0 -hightype .LE. -high 12.0 -colortype .SOLID. -color \"#ff0000\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"3-6 hr\" -lowtype .GT. -low 3.0 -hightype .LE. -high 6.0 -colortype .SOLID. -color \"#FF6600\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"2-3 hr\" -lowtype .GT. -low 2.0 -hightype .LE. -high 3.0 -colortype .SOLID. -color \"#FFFF00\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"1-2 hr\" -lowtype .GT. -low 1.0 -hightype .LE. -high 2.0 -colortype .SOLID. -color \"#808080\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"1 hr\" -lowtype .GE. -low 1.0 -hightype .LE. -high 1.0 -colortype .SOLID. -color \"#C0C0C0\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+
+elif (( $6==1  && $4==12 )); then
+echo "VALUTABLE sig1  -label \"18-24 hr\" -lowtype .GT. -low 18.0 -hightype .LE. -high 24.0 -colortype .SOLID. -color \"#000000\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"12-18 hr\" -lowtype .GT. -low 12.0 -hightype .LE. -high 18.0 -colortype .SOLID. -color \"#0000CC\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"6-12 hr\" -lowtype .GT. -low 6.0 -hightype .LE. -high 12.0 -colortype .SOLID. -color \"#ff0000\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"3-6 hr\" -lowtype .GT. -low 3.0 -hightype .LE. -high 6.0 -colortype .SOLID. -color \"#FF6600\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"2-3 hr\" -lowtype .GT. -low 2.0 -hightype .LE. -high 3.0 -colortype .SOLID. -color \"#FFFF00\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"1-2 hr\" -lowtype .GT. -low 1.0 -hightype .LE. -high 2.0 -colortype .SOLID. -color \"#808080\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"1 hr\" -lowtype .GE. -low 1.0 -hightype .LE. -high 1.0 -colortype .SOLID. -color \"#C0C0C0\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+
+elif (( $6==2  && $4==00 )); then
+echo "VALUTABLE sig1  -label \"18-24 hr\" -lowtype .GT. -low 18.0 -hightype .LE. -high 24.0 -colortype .SOLID. -color \"#000000\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"12-18 hr\" -lowtype .GT. -low 12.0 -hightype .LE. -high 18.0 -colortype .SOLID. -color \"#0000CC\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"6-12 hr\" -lowtype .GT. -low 6.0 -hightype .LE. -high 12.0 -colortype .SOLID. -color \"#ff0000\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"3-6 hr\" -lowtype .GT. -low 3.0 -hightype .LE. -high 6.0 -colortype .SOLID. -color \"#FF6600\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"2-3 hr\" -lowtype .GT. -low 2.0 -hightype .LE. -high 3.0 -colortype .SOLID. -color \"#FFFF00\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"1-2 hr\" -lowtype .GT. -low 1.0 -hightype .LE. -high 2.0 -colortype .SOLID. -color \"#808080\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"1 hr\" -lowtype .GE. -low 1.0 -hightype .LE. -high 1.0 -colortype .SOLID. -color \"#C0C0C0\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+
+elif (( $6==2  && $4==12 )); then
+echo "VALUTABLE sig1  -label \"12-18 hr\" -lowtype .GT. -low 12.0 -hightype .LE. -high 18.0 -colortype .SOLID. -color \"#0000CC\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"6-12 hr\" -lowtype .GT. -low 6.0 -hightype .LE. -high 12.0 -colortype .SOLID. -color \"#ff0000\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"3-6 hr\" -lowtype .GT. -low 3.0 -hightype .LE. -high 6.0 -colortype .SOLID. -color \"#FF6600\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"2-3 hr\" -lowtype .GT. -low 2.0 -hightype .LE. -high 3.0 -colortype .SOLID. -color \"#FFFF00\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"1-2 hr\" -lowtype .GT. -low 1.0 -hightype .LE. -high 2.0 -colortype .SOLID. -color \"#808080\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+echo "VALUTABLE sig1  -label \"1 hr\" -lowtype .GE. -low 1.0 -hightype .LE. -high 1.0 -colortype .SOLID. -color \"#C0C0C0\" ;"    >> ${workdir}/macro_dur_${HRDPS_run}
+
+fi
+
+echo "FILE $prog ;" >> ${workdir}/macro_dur_${HRDPS_run}
+
+awk '{print}'  ${MAX_macro_dir}/plot_TAF_sites  >> ${workdir}/macro_beg_${HRDPS_run}
+
+# set field 1
+#echo "set E1 [ RECORD varname=\"$rec1\" ip1=0 ip2=6 ip3=0 etiket=FOG ];" >> ${workdir}/macro_dur_${HRDPS_run}
+echo "set E1 [ RECORD varname=\"$rec1\" ];" >> ${workdir}/macro_dur_${HRDPS_run}
+echo "DICT varname=\"$rec1\" desc=FBEG unit=(none)  factor=1.0;"  >> ${workdir}/macro_dur_${HRDPS_run}
+
+echo "GEODEF id=UDF1 name=MYPROJ record_id=\$E1 ;"   >> ${workdir}/macro_dur_${HRDPS_run}
+echo "GEOGRAPHY color=.black. thickness=2 meridian=.T. border=.T. projection=.UDF1.;" >> ${workdir}/macro_dur_${HRDPS_run}
+
+echo "LAYER bg1layer SET depth=.PRE_ALL.;"   >> ${workdir}/macro_dur_${HRDPS_run}
+echo "LAYER fg1layer SET depth=.POST_ALL.;"   >> ${workdir}/macro_dur_${HRDPS_run}
+
+echo "LAYER bg1layer ADD FILL_GPD data_tag=\$E1 -valut sig1 -interpolate 0 ;"   >> ${workdir}/macro_dur_${HRDPS_run}
+# echo "LAYER bg1layer ADD CONTOUR data_tag=\$E1 values=(4,5) -color \"#000000\" -style 0 -thick 1 label=5 labels_boxed=0 ;"  >> ${workdir}/macro_dur_${HRDPS_run}
+
+echo "LAYER fg1layer ADD COLORBAR -width 60 -height 300 -dx 2 -dy 224 -fillcolor \"#ffffff\" -valut sig1 -title \"FOG DURATION\" -spc 0.0  -fntSize 2.0 -type .VERTICAL. -bdwidth 0 ;"   >> ${workdir}/macro_dur_${HRDPS_run}
+
+echo "LEGEND RESET ;"  >> ${workdir}/macro_dur_${HRDPS_run}
+echo "LEGEND pos=.UL. fld=1 ;" >> ${workdir}/macro_dur_${HRDPS_run}
+echo "LEGEND Text=1 ;" >> ${workdir}/macro_dur_${HRDPS_run}
+echo "LEGEND Max=0 ;" >> ${workdir}/macro_dur_${HRDPS_run}
+
+echo "LEGEND col=1 line=1 color=.black. txt=\"${legend_name}\" ;"  >> ${workdir}/macro_dur_${HRDPS_run}
+# echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 06Z $vdd1 $vmm1 $vyy1 - 06Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_dur_${HRDPS_run}
+if (( $6==1 && $4==00 )); then
+ echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 01Z $vdd1 $vmm1 $vyy1 - 18Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_dur_${HRDPS_run}
+elif (( $6==2 && $4==00 )); then 
+ echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 18Z $vdd1 $vmm1 $vyy1 - 18Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_dur_${HRDPS_run}
+elif (( $6==1 && $4==12 )); then 
+ echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 18Z $vdd1 $vmm1 $vyy1 - 18Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_dur_${HRDPS_run}
+elif (( $6==2 && $4==12 )); then 
+ echo "LEGEND col=1 line=2 color=.black. txt=\"Valid 18Z $vdd1 $vmm1 $vyy1 - 12Z  $vdd2 $vmm2 $vyy2  HRDPS \" ;">> ${workdir}/macro_dur_${HRDPS_run}
+fi
+
+echo "SAVE RASTER filename=${save_dir}/${save_name} format=.PNG. ;" >> ${workdir}/macro_dur_${HRDPS_run}
+
+echo "FREE .ALL. ;"  >> ${workdir}/macro_dur_${HRDPS_run}
+echo "CLEAR ;"  >> ${workdir}/macro_dur_${HRDPS_run}
+
+$XBATCH  $MAX2 -macro ${workdir}/macro_dur_${HRDPS_run} -dict_def_interv -geometrie ${img_x}x${img_y} -batch -GPX
+
+# cp ${workdir}/macro_dur_${HRDPS_run} ${workdir}/macro_dur_${HRDPS_run}

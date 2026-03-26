@@ -1,0 +1,27 @@
+#!/bin/bash
+set -x
+# option -x is for debugging
+
+### NOTES ########################################
+######################################################################
+
+# do the hrdps fog/stratus run for 1 hour
+proj=043
+
+######################################################################
+
+DATA=/space/hall5/sitestore/eccc/oth/nlab_west/wrb657
+
+yy=$(awk '{print $1}' ${DATA}/hrdps/HRDPS_FOG_model_date_to_run)
+mm=$(awk '{print $2}' ${DATA}/hrdps/HRDPS_FOG_model_date_to_run)
+dd=$(awk '{print $3}' ${DATA}/hrdps/HRDPS_FOG_model_date_to_run)
+runh=$(awk '{print $4}' ${DATA}/hrdps/HRDPS_FOG_model_date_to_run)
+jobtype=$(awk '{print $5}' ${DATA}/hrdps/HRDPS_FOG_model_date_to_run)
+
+RUN=${yy}${mm}${dd}${runh}
+
+messdir=/space/hall5/sitestore/eccc/oth/nlab_west/wrb657/MESS/hrdps/fogstratus
+mkdir -p $messdir
+
+/home/wrb657/FOGST_FCST/hrdps/scripts/hrdps_eta_calc_fogstA $yy $mm $dd $runh $proj $jobtype > ${messdir}/mess_fogstratusA_${RUN}_${proj} 2>&1
+

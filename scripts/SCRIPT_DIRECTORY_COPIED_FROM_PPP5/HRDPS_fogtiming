@@ -1,0 +1,128 @@
+#!/bin/bash
+set -x
+# option -x is for debugging
+# 
+#####################################################################################
+
+# calculate fog onset and dissipation times and fog duration for "day" period 06Z-06Z
+# use current run for 00Z, but for 12Z use 6-12-hr progs from previous 00Z run to fill in the period 06-12Z of the current day
+# just do the first day to start with becasue on day 2 you won't have progs for 01-06Z the 3rd day 
+
+# to run: ${HOME}/FOGST_FCST/hrdps/scripts/HRDPS_fogtiming > /space/hall5/sitestore/eccc/oth/nlab_west/wrb657/devel/fog/mess_fogtiming 2>&1 &
+
+# in file ${work_dir}/fogtim_${RDPS_run}  put 25 COM1 progs numbered 0-24 (for the hour number)
+
+# time: 06-11 12-17 18-23 00-05
+
+# SCRATCH=/space/hall5/sitestore/eccc/oth/nlab_west/wrb657
+# workdir=${SCRATCH}/rdps/work/fogst
+#####################################################################################
+
+. ${HOME}/FOGST_FCST/hrdps/scripts/hrdps_fogst_params
+
+# these are set in ${HOME}/ppp5_UNIVERSAL_PARAMS:
+#    DATA=/space/hall5/sitestore/eccc/oth/nlab_west/wrb657
+# SCRATCH=/space/hall5/sitestore/eccc/oth/nlab_west/wrb657
+# MESS=/space/hall5/sitestore/eccc/oth/nlab_west/wrb657/MESS
+
+###################################################
+
+# ~/LAUNCH_JOBS/NEW_check_for_RDPS_1to84hr_files sets up a ${DATA}/rdps/FOG_date_to_run) file                                                      
+
+yy=$(awk '{print $1}' /space/hall5/sitestore/eccc/oth/nlab_west/wrb657/hrdps/HRDPS_date_to_run)
+mm=$(awk '{print $2}' /space/hall5/sitestore/eccc/oth/nlab_west/wrb657/hrdps/HRDPS_date_to_run)
+dd=$(awk '{print $3}' /space/hall5/sitestore/eccc/oth/nlab_west/wrb657/hrdps/HRDPS_date_to_run)
+runh=$(awk '{print $4}' /space/hall5/sitestore/eccc/oth/nlab_west/wrb657/hrdps/HRDPS_date_to_run)
+jobtype=$(awk '{print $5}' /space/hall5/sitestore/eccc/oth/nlab_west/wrb657/hrdps/HRDPS_date_to_run)
+
+messdir=${MESS}/hrdps/fogstratus
+mkdir -p ${messdir}
+
+HRDPS_run=${yy}${mm}${dd}${runh}
+prev_run=`${RDATE} -nV ${HRDPS_run} -12  | cut -c1-10`
+
+rm -f ${workdir}/fogtimprogs_${HRDPS_run}
+
+fcst_dir=${fcstdir}/${HRDPS_run}
+
+if (($runh==00)); then
+
+hrlist="001 002 003 004 005 006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036 037 038 039 040 041 042" 
+
+for hr in ${hrlist}
+do
+ hrnum=`echo ${hr} | bc`
+ prog=${fcst_dir}/fog_${HRDPS_run}_${hr}.zfst
+
+${EDITFST} -s ${prog} -d ${workdir}/fogtimprogs_${HRDPS_run}   <<FINEDIT
+ desire(-1,'COM1',-1,-1,-1,-1,-1)
+ stdcopi(-1)
+FINEDIT
+done
+#  zap(-1,'COM1',-1,-1,$hrnum,-1,-1)
+
+elif ((${runh}==12)); then
+# for 12Z run:
+hrlist="006 007 008 009 010 011 012 013 014 015 016 017 018 019 020 021 022 023 024 025 026 027 028 029 030 031 032 033 034 035 036 037 038 039 040 041 042 043 044 045 046 047 048" 
+
+# get progs from current run (12Z)
+
+for hr in $hrlist
+do
+ hrnum=`echo ${hr} | bc`-6
+ prog=${fcst_dir}/fog_${HRDPS_run}_${hr}.zfst
+
+${EDITFST} -s $prog -d ${workdir}/fogtimprogs_${HRDPS_run}   <<FINEDIT
+ desire(-1,'COM1',-1,-1,-1,-1,-1)
+ stdcopi(-1)
+FINEDIT
+#  zap(-1,'COM1',-1,-1,$hrnum,-1,-1)
+
+done
+
+fi
+
+${EDITFST} -s $prog -d ${workdir}/fogtimprogs_${HRDPS_run}    <<FINEDIT
+ desire(-1,'^^',-1,-1,-1,-1,-1)
+ stdcopi(-1)
+ desire(-1,'>>',-1,-1,-1,-1,-1)
+ stdcopi(-1)
+FINEDIT
+
+############################# FOG TIMING ###########################################
+
+# calculate the fog onset time, dissipation time, and duration (hrs). If there are numerous onset and and end times
+# go with the timing for the longest duration event, or for the soonest event if durations are equal (e.g. several 1-hour events)
+
+rm ${workdir}/${HRDPS_run}_fogtimcalc* 
+ ${programdir}/hrdps_fogtimes ${workdir}/fogtimprogs_${HRDPS_run}  ${workdir}/${HRDPS_run}_fogtimcalc_1 ${runh} 1
+ ${programdir}/hrdps_fogtimes ${workdir}/fogtimprogs_${HRDPS_run}  ${workdir}/${HRDPS_run}_fogtimcalc_2 ${runh} 2
+
+${EDITFST} -s $prog -d ${workdir}/${HRDPS_run}_fogtimcalc_1     <<FINEDIT
+ desire(-1,'^^',-1,-1,-1,-1,-1)
+ stdcopi(-1)
+ desire(-1,'>>',-1,-1,-1,-1,-1)
+ stdcopi(-1)
+FINEDIT
+
+${EDITFST} -s $prog -d ${workdir}/${HRDPS_run}_fogtimcalc_2     <<FINEDIT
+ desire(-1,'^^',-1,-1,-1,-1,-1)
+ stdcopi(-1)
+ desire(-1,'>>',-1,-1,-1,-1,-1)
+ stdcopi(-1)
+FINEDIT
+
+${scriptdir}/hrdps_fogtiming_make_images $yy $mm $dd $runh NAT 1
+${scriptdir}/hrdps_fogtiming_make_images $yy $mm $dd $runh NAT 2
+
+# old notes from weg-hal-fe01 runs
+# for devel, just keep running this:
+# do separate runs for day1 and day2, because there are too many branches to accomodate in 1 FORTRAN program, and I want to understand where I am
+# rm ./fogtimcalc;  /apps/user/burrowsb/fog_programs/fogtimes ./fogtimprogs_2014120312 ./fogtimcalc_1 12 1 > mess 2>&1 
+# rm ./fogtimcalc; /apps/user/burrowsb/fog_programs/fogtimes ./fogtimprogs_2014120312 ./fogtimcalc_2 12 2 > mess 2>&1 
+
+# rm ./fogtimcalc;  /apps/user/burrowsb/fog_programs/fogtimes ./fogtimprogs_2014120500 ./fogtimcalc_1 00 1 > mess 2>&1 
+# rm ./fogtimcalc; /apps/user/burrowsb/fog_programs/fogtimes ./fogtimprogs_2014120500 ./fogtimcalc_2 00 2 > mess 2>&1 
+
+# ${script_dir}/fogtiming_make_images $yy $mm $dd $runh NAT 1
+# ${script_dir}/fogtiming_make_images $yy $mm $dd $runh NAT 2

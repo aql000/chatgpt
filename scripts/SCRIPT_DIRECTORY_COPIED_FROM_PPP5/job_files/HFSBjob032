@@ -1,0 +1,33 @@
+#!/bin/bash
+#set -x
+# option -x is for debugging
+
+### NOTES ########################################
+######################################################################
+
+# do the fog/stratus "B" (Garry patch) run for 1 hour and make Images for various windows
+proj=032
+
+######################################################################
+
+DATA=/space/hall5/sitestore/eccc/oth/nlab_west/wrb657
+
+yy=$(awk '{print $1}' ${DATA}/hrdps/HRDPS_FOG_model_date_to_run)
+mm=$(awk '{print $2}' ${DATA}/hrdps/HRDPS_FOG_model_date_to_run)
+dd=$(awk '{print $3}' ${DATA}/hrdps/HRDPS_FOG_model_date_to_run)
+runh=$(awk '{print $4}' ${DATA}/hrdps/HRDPS_FOG_model_date_to_run)
+jobtype=$(awk '{print $5}' ${DATA}/hrdps/HRDPS_FOG_model_date_to_run)
+
+RUN=${yy}${mm}${dd}${runh}
+
+messdir=/space/hall5/sitestore/eccc/oth/nlab_west/wrb657/MESS/hrdps/fogstratus
+mkdir -p ${messdir}
+# mkdir -p ${messdir}/ranfor
+
+/home/wrb657/FOGST_FCST/hrdps/scripts/hrdps_eta_fogstB $yy ${mm} ${dd} ${runh} ${proj} ${jobtype} > ${messdir}/mess_fogstratusB_${RUN}_${proj} 2>&1
+
+/home/wrb657/FOGST_FCST/hrdps/scripts/HRDPS_make_WINDOW_fogstratus_images ${yy} ${mm} ${dd} ${runh} ${proj} National > ${messdir}/mess_fogstratusImages_${RUN}_${proj} 2>&1  
+
+# do HRDPS_make_CCMEP_FST_WINDOW_fogstratus_images jobs in HFSCjob_'s
+
+
